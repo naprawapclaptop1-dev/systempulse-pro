@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pl" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#070b14" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>SystemPulse Pro — Diagnostyka Sprzętu i Benchmarki 3D (Standalone Desktop Edition)</title>
+    <meta name="description" content="SystemPulse Pro — 40 scen GPU 3D WebGL, 50 światów i wyścigów Gra 3D MAX, Zasilacz PC ATX PSU, CPU 10-Test, RAM MemTest86+, Dysk QD64 i Speed Test 10 Gbps." />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg?v=1795719931075" />
+    <link rel="icon" type="image/x-icon" href="./favicon.ico?v=1795719931075" />
+    <link rel="shortcut icon" href="./favicon.ico?v=1795719931075" />
+    <link rel="stylesheet" href="./portable-styles.css?v=1795719931075" />
+  </head>
+  <body style="margin:0;background:#070b14;color:#e2e8f0;font-family:'Segoe UI',system-ui,sans-serif;">
+    <div id="root">
+      <div id="sp-offline-boot-fallback" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#070b14;color:#e2e8f0;">
+        <div style="max-width:640px;width:100%;background:#0f172a;border:1px solid #1e293b;border-radius:16px;padding:28px;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+          <div style="display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(6,182,212,0.15);color:#22d3ee;font-size:12px;font-weight:700;">SYSTEMPULSE PRO WIN64 DESKTOP EDITION · BUILD 1795719931075</div>
+          <h1 style="margin:14px 0 8px;font-size:22px;color:#f8fafc;">Inicjalizacja silnika diagnostycznego 3D WebGL2 &amp; WMI...</h1>
+          <p id="sp-offline-boot-msg" style="margin:0;color:#94a3b8;font-size:14px;line-height:1.6;">Trwa ładowanie modułów testowych CPU, RAM, Dysków, Zasilacza ATX PSU oraz 50 scen i gier 3D MAX.</p>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.__SYSTEMPULSE_STANDALONE_OFFLINE__ = true;
+      window.__SYSTEMPULSE_BUILD_STAMP__ = 1795719931075;
+      try {
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function(regs) {
+            for (var i = 0; i < regs.length; i++) { regs[i].unregister(); }
+          }).catch(function(){});
+        }
+        if ('caches' in window) {
+          caches.keys().then(function(keys) {
+            for (var j = 0; j < keys.length; j++) { caches.delete(keys[j]); }
+          }).catch(function(){});
+        }
+      } catch (e) {}
+      function __spShowBundleError(detail) {
+        var el = document.getElementById('sp-offline-boot-msg');
+        if (el) {
+          el.style.color = '#fbbf24';
+          el.textContent = detail || 'Nie znaleziono pliku app/portable-bundle.js. Najpierw rozpakuj całe archiwum .ZIP (kliknij prawym -> Wyodrębnij wszystkie), a następnie uruchom Instalator-SystemPulse-Pro-Setup.cmd lub SystemPulse-Pro-Portable.bat.';
+        }
+      }
+      window.addEventListener('error', function (ev) {
+        if (document.getElementById('sp-offline-boot-fallback') && ev && ev.message) {
+          __spShowBundleError('Błąd inicjalizacji aplikacji: ' + ev.message);
+        }
+      });
+    </script>
+    <script src="./portable-bundle.js?v=1795719931075" defer onerror="__spShowBundleError()"></script>
+  
+  <script src="./desktop-fix004.js" defer></script></body>
+</html>
