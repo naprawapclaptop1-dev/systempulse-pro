@@ -1,5 +1,7 @@
 {
+    "publishedUtc":  "2026-12-06T20:21:52.3600488Z",
     "url":  "https://naprawapclaptop1-dev.github.io/systempulse-pro/SystemPulse-Pro-Setup.exe",
-    "version":  "5.0.64",
-    "sha256":  "DB165751926A209487247C990C37EA26C2280DCDDED8224A5F9D0D0AEB06C2BD"
+    "version":  "5.0.65",
+    "size":  40211193,
+    "sha256":  "5F0894B46845A6866562DD381C5BD4DC07DE2ECFE83E2F44499B0E80225C2FF1"
 }
