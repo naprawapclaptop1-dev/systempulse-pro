@@ -1,0 +1,14 @@
+/* Reserved layout row: never a floating or overlapping tool overlay. */
+#sp-tools071[hidden]{display:none!important}
+body.sp-layout071{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden!important}
+body.sp-layout071 #root{flex:1 1 0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+#sp-tools071{display:flex;flex:0 0 auto;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 12px;box-sizing:border-box;min-width:0;max-height:35vh;overflow:auto;background:var(--bg-topbar,#101b2b);border-bottom:1px solid var(--border-strong,#334155)}
+#sp-tools071 .sp-tools-title{color:var(--text-secondary,#94a3b8);font-size:12px;font-weight:600;margin-right:4px;overflow-wrap:anywhere;max-width:100%}
+#sp-tools071 button[data-sp-tool]{position:static!important;inset:auto!important;z-index:auto!important;float:none!important;display:inline-flex;align-items:center;justify-content:center;flex:0 1 auto;min-width:0;max-width:100%;margin:0;padding:7px 10px;box-sizing:border-box;border:1px solid var(--border-strong,#334155);border-radius:7px;background:var(--bg-surface-elevated,#12334a);color:var(--text-primary,#fff);font:inherit;font-size:12px;font-weight:600;line-height:1.35;white-space:normal;overflow-wrap:anywhere;cursor:pointer;text-align:center}
+#sp-tools071 button[data-sp-tool]:hover{border-color:var(--accent-cyan,#38bdf8);background:var(--bg-surface-hover,#1a2336)}
+#sp-tools071 button[data-sp-tool]:focus-visible{outline:2px solid var(--accent-cyan,#38bdf8);outline-offset:1px}
+#sp-tools071 button[data-sp-alert="true"]{border-color:#f59e0b;background:#502a16;color:#fff4d6}
+.sp-alarm-details{margin:8px 0;padding:10px;border:1px solid #f59e0b;border-radius:8px;background:#502a16;color:#fff4d6;white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto}
+.sp-alarm-details[hidden]{display:none!important}
+body.sp-layout071 dialog{box-sizing:border-box!important;max-width:calc(100vw - 24px)!important;max-height:calc(100vh - 24px)!important;overflow:auto!important}
+@media(max-width:600px){#sp-tools071{gap:4px;padding:6px 8px}#sp-tools071 .sp-tools-title{flex-basis:100%}#sp-tools071 button[data-sp-tool]{flex:1 1 135px}}
