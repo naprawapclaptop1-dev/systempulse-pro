@@ -12,3 +12,10 @@ body.sp-layout071 #root{flex:1 1 0;min-height:0;min-width:0;overflow:auto;oversc
 .sp-alarm-details[hidden]{display:none!important}
 body.sp-layout071 dialog{box-sizing:border-box!important;max-width:calc(100vw - 24px)!important;max-height:calc(100vh - 24px)!important;overflow:auto!important}
 @media(max-width:600px){#sp-tools071{gap:4px;padding:6px 8px}#sp-tools071 .sp-tools-title{flex-basis:100%}#sp-tools071 button[data-sp-tool]{flex:1 1 135px}}
+
+/* FIX072: scale shares the diagnostic row; no second host-level toolbar. */
+#sp-tools071 .sp-scale072{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-left:auto;min-width:0;max-width:100%;font-size:12px;color:var(--text-secondary,#94a3b8)}
+#sp-tools071 .sp-scale072 select{appearance:auto;min-width:68px;max-width:100%;padding:6px;border:1px solid var(--border-strong,#334155);border-radius:7px;background:var(--bg-surface-elevated,#12334a);color:var(--text-primary,#fff);font:inherit;font-weight:600;line-height:1.35;box-sizing:border-box}
+#sp-tools071 .sp-scale072 button{flex:0 0 auto}
+#sp-tools071{max-height:min(45vh,180px);align-content:flex-start}
+@media(max-width:600px){#sp-tools071 .sp-scale072{flex:1 1 100%;margin-left:0;justify-content:flex-start}}
