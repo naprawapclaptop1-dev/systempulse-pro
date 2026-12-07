@@ -19,3 +19,25 @@ body.sp-layout071 dialog{box-sizing:border-box!important;max-width:calc(100vw - 
 #sp-tools071 .sp-scale072 button{flex:0 0 auto}
 #sp-tools071{max-height:min(45vh,180px);align-content:flex-start}
 @media(max-width:600px){#sp-tools071 .sp-scale072{flex:1 1 100%;margin-left:0;justify-content:flex-start}}
+
+/* FIX073: group heading has its own row; all sensor cards use equal tracks. */
+.thermal-grid .thermal-row {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  min-width: 0;
+}
+.thermal-grid .thermal-row-meta {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.thermal-grid .thermal-cell { min-width: 0; overflow-wrap: anywhere; }
+.thermal-grid .thermal-cell-label { align-items: flex-start; }
+.thermal-grid .thermal-cell-label > span:first-child { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.thermal-grid .thermal-cell-label > span:last-child { flex: 0 0 auto; max-width: 40%; text-align: right; overflow-wrap: anywhere; }
+.thermal-grid .thermal-cell-foot { min-width: 0; overflow-wrap: anywhere; }
+/* FIX074: SMART dialog stays within viewport; wide attribute tables scroll locally. */
+.sp-smart074{background:#101b2b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:20px;width:min(920px,92vw);box-sizing:border-box;overflow:auto;overflow-wrap:anywhere}
+.sp-smart074 details{border:1px solid #334155;border-radius:8px;padding:12px;margin:10px 0;min-width:0}
+.sp-smart074 summary{cursor:pointer;font-weight:600}.sp-smart074 p{margin:6px 0}.sp-smart-warning{color:#fbbf24}
+.sp-smart-table{overflow:auto;max-width:100%}.sp-smart-table table{border-collapse:collapse;font-size:12px;width:100%}.sp-smart-table th,.sp-smart-table td{border-bottom:1px solid #334155;padding:6px;text-align:left;overflow-wrap:anywhere}
+.sp-smart-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.sp-smart-actions button{background:#12334a;border:1px solid #334155;border-radius:7px;padding:8px;color:#fff;cursor:pointer}.sp-smart-actions button:disabled{opacity:.5;cursor:default}

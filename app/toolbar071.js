@@ -5,7 +5,7 @@ if(!bar||!bar.querySelector('[data-sp-tool]'))return;
 document.body.classList.add('sp-layout071');
 bar.hidden=false;
 // Move existing buttons (not clones); keep handlers and live status updates.
-for(const key of ['sources','history','alarms','clock','health']){
+for(const key of ['sources','history','alarms','clock','health','smart']){
  const button=bar.querySelector(`[data-sp-tool-id="${key}"]`);
  if(button)bar.append(button);
 }
