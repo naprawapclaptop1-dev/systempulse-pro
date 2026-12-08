@@ -47,3 +47,5 @@ body.sp-layout071 dialog{box-sizing:border-box!important;max-width:calc(100vw - 
 
 .sp-gpu077 canvas{display:block;width:100%;height:auto;max-height:34vh;object-fit:contain;background:#070b14;border:1px solid #334155;border-radius:8px;box-sizing:border-box}
 .sp-gpu077 select{background:#12334a;color:#fff;border:1px solid #334155;padding:6px;border-radius:6px;max-width:100%}
+
+.sp-ram078 select{background:#12334a;color:#fff;border:1px solid #334155;padding:6px;border-radius:6px;max-width:100%}
