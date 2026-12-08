@@ -41,3 +41,6 @@ body.sp-layout071 dialog{box-sizing:border-box!important;max-width:calc(100vw - 
 .sp-smart074 summary{cursor:pointer;font-weight:600}.sp-smart074 p{margin:6px 0}.sp-smart-warning{color:#fbbf24}
 .sp-smart-table{overflow:auto;max-width:100%}.sp-smart-table table{border-collapse:collapse;font-size:12px;width:100%}.sp-smart-table th,.sp-smart-table td{border-bottom:1px solid #334155;padding:6px;text-align:left;overflow-wrap:anywhere}
 .sp-smart-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.sp-smart-actions button{background:#12334a;border:1px solid #334155;border-radius:7px;padding:8px;color:#fff;cursor:pointer}.sp-smart-actions button:disabled{opacity:.5;cursor:default}
+
+.sp-bench076{background:#101b2b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:20px;width:min(760px,92vw);overflow-wrap:anywhere}
+.sp-bench076 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
