@@ -44,3 +44,6 @@ body.sp-layout071 dialog{box-sizing:border-box!important;max-width:calc(100vw - 
 
 .sp-bench076{background:#101b2b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:20px;width:min(760px,92vw);overflow-wrap:anywhere}
 .sp-bench076 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+
+.sp-gpu077 canvas{display:block;width:100%;height:auto;max-height:34vh;object-fit:contain;background:#070b14;border:1px solid #334155;border-radius:8px;box-sizing:border-box}
+.sp-gpu077 select{background:#12334a;color:#fff;border:1px solid #334155;padding:6px;border-radius:6px;max-width:100%}
