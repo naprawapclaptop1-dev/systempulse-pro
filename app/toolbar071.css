@@ -59,3 +59,4 @@ body.sp-layout071 dialog{box-sizing:border-box!important;max-width:calc(100vw - 
 
 .sp-update085{width:min(920px,92vw)}.sp-update085 [data-services] span{align-self:center;overflow-wrap:anywhere}.sp-update085 table{min-width:500px}.sp-update085 [data-errors]{color:#fbbf24}
 .sp-usb086{width:min(980px,92vw)}.sp-usb086 table{min-width:560px}.sp-usb086 td{white-space:pre-wrap;vertical-align:top}.sp-usb086 tr[data-state=problem] td:nth-child(2){color:#fbbf24}.sp-usb086 [data-page]{align-self:center}.sp-usb086 [data-errors]{color:#fbbf24}
+.sp-net087{width:min(980px,92vw)}.sp-net087 table{min-width:560px}.sp-net087 td{white-space:pre-wrap;vertical-align:top}.sp-net087 [data-errors]{color:#fbbf24}
