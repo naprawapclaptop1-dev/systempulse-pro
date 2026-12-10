@@ -21,5 +21,9 @@ setValue(levels.includes(window.__SP_INITIAL_ZOOM__)?window.__SP_INITIAL_ZOOM__:
 const send=n=>{if(levels.includes(n)){setValue(n);window.chrome.webview.postMessage('zoom:'+n);}};
 select.addEventListener('change',()=>send(Number(select.value)));reset.addEventListener('click',()=>send(100));
 window.chrome.webview.addEventListener('message',e=>{if(typeof e.data==='string' && e.data.startsWith('zoom-state:'))setValue(Number(e.data.slice(11)));});
-scale.append(label,select,reset);bar.append(scale);window.chrome.webview.postMessage('zoom-state');
+const modeLabel=document.createElement('label');modeLabel.htmlFor='sp-monitor090';modeLabel.textContent='Monitoring:';
+const modeSelect=document.createElement('select');modeSelect.id='sp-monitor090';modeSelect.setAttribute('aria-label','Tryb monitorowania');modeSelect.title='Ekonomiczny: analiza taktowania i kondycji tylko w otwartych panelach. Alarmy i czujniki bez zmian.';
+for(const [v,t] of [['normal','Normalny'],['eco','Ekonomiczny']]){const o=document.createElement('option');o.value=v;o.textContent=t;modeSelect.append(o);}
+modeSelect.value=window.spMonitor090?.mode||'normal';modeSelect.onchange=()=>window.spMonitor090?.set(modeSelect.value);window.addEventListener('sp-monitor-mode090',()=>{modeSelect.value=window.spMonitor090.mode;});
+scale.append(modeLabel,modeSelect,label,select,reset);bar.append(scale);window.chrome.webview.postMessage('zoom-state');
 })();
