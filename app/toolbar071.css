@@ -67,3 +67,4 @@ body.sp-layout071 dialog.sp-display-stage096{position:fixed;inset:0;margin:0;pad
 .sp-display-surface096,.sp-display-surface096:fullscreen{width:100%;height:100%;cursor:none}
 .sp-display096 [data-results] label{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid #334155}
 .sp-display096 select{max-width:100%;min-width:0;background:#12334a;color:#fff;border:1px solid #334155;border-radius:6px;padding:6px}
+.sp-camera101 video{display:block;width:100%;height:auto;max-height:36vh;object-fit:contain;background:#070b14;border:1px solid #334155;border-radius:8px;box-sizing:border-box;aspect-ratio:16/9}.sp-camera101 select{background:#12334a;color:#fff;border:1px solid #334155;padding:6px;border-radius:6px;max-width:100%;min-width:0}
