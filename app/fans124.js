@@ -1,6 +1,6 @@
 (function(root){'use strict';
 const providers=['LHM local','LHM admin','LHM/OHM WMI'];
-function classify(x){const label=x.label.toLowerCase();if(x.group==='gpu')return 'GPU';if(/pump|pomp|aio/.test(label))return 'Pompa';if(x.group==='cpu'||/\bcpu\b|cpu_fan|cpuopt|processor/.test(label))return 'CPU';if(/chassis|\bsys\b|sys_fan|case|obudow|cha_fan/.test(label))return 'Obudowa';return 'Płyta / inny';}
+function classify(x){const label=x.label.toLowerCase();if(/pump|pomp|aio/.test(label))return 'Pompa';if(x.group==='gpu'||/\bgpu\b|vga_fan/.test(label))return 'GPU';if(x.group==='cpu'||/\bcpu\b|cpu_fan|cpuopt|processor/.test(label))return 'CPU';if(/chassis|\bsys\b|sys_fan|case|obudow|cha_fan|\baux\b|aux_fan/.test(label))return 'Obudowa';if(/psu|power supply|zasilacz/.test(label))return 'Zasilacz';return 'Płyta / inny';}
 function read(data,now=Date.now()){
  const byId=new Map();for(const x of Array.isArray(data?.fanSensors)?data.fanSensors.slice(0,512):[]){
  if(!x||!providers.includes(x.provider)||typeof x.group!=='string'||typeof x.label!=='string'||!x.label.trim()||x.label.length>512||!Number.isFinite(x.rpm)||x.rpm<0||x.rpm>100000)continue;
