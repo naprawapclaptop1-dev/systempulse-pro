@@ -89,15 +89,109 @@ function validDate(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.
 function measurementDate(data,original){return validDate(original)||['measurementTime','ended','endedUtc','finishedUtc','timestamp','capturedUtc','collectedAt','finishedAt','generatedAt','started','startedUtc'].map(k=>validDate(data?.[k])).find(Boolean)||null;}
 function filterRuns(items,query='',kind='',from='',to=''){const needle=query.trim().toLocaleLowerCase('pl');return items.filter(r=>{const time=validDate(r.time);const day=time?.slice(0,10);return (!kind||r.name===kind)&&(!needle||r.name.toLocaleLowerCase('pl').includes(needle))&&(!from||(day&&day>=from))&&(!to||(day&&day<=to));});}
 function selectSection(data,index){const sec=sections(data)[index];if(!sec||sec.rows[0].length!==2)throw Error('Wybierz sekcję podzespołu.');return {schema:'systempulse-section-v1',title:sec.title,rows:sec.rows.slice(1).map(([path,value])=>({path,value}))};}
-if(typeof module!=='undefined')module.exports={flatten,rowsFor,sections,compare,docx,xlsx,crc32,validDate,measurementDate,filterRuns,selectSection};if(!root?.document)return;
-const doc=root.document,key='sp-results132-v1',bar=doc.getElementById('sp-tools071');let history=[],notice='',captureOnly=false,current=null,busy=false;try{const a=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(a))history=a.filter(x=>x&&typeof x.name==='string'&&(typeof x.time==='string'||x.time===null)&&x.data!=null);}catch{}
-function remember(name,data,force=false,originalTime=null,imported=false){if(data==null)return null;const normalized=String(name).replace(/\.json$/i,'').replace(/^systempulse[-_ ]*/i,'');const value=copy(data),signature=JSON.stringify(value),last=[...history].reverse().find(x=>x.name===normalized);if(!force&&last&&JSON.stringify(last.data)===signature)return last;const r={id:root.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),name:normalized,time:measurementDate(value,originalTime)||(imported?null:new Date().toISOString()),recordedAt:new Date().toISOString(),data:value};history.push(r);try{localStorage.setItem(key,JSON.stringify(history));}catch{notice='Limit pamięci lokalnej: bieżące wyniki dostępne do zamknięcia programu. Pobierz raport.';}return r;}
+const archiveSchema='systempulse-results-v1',legacyKey='sp-results132-v1',maxArchiveBytes=32*1024*1024;
+function validRun(r){return r&&typeof r.id==='string'&&r.id.trim()&&r.id.length<=200&&typeof r.name==='string'&&r.name.trim()&&r.name.length<=2048&&(typeof r.time==='string'||r.time===null)&&r.data!=null;}
+function archive(items){return {schema:archiveSchema,results:items};}
+function readLocal(storage){try{const a=JSON.parse(storage.getItem(legacyKey)||'[]');if(!Array.isArray(a))return [];const seen=new Set();return a.filter(r=>validRun(r)&&!seen.has(r.id)&&seen.add(r.id));}catch{return [];}}
+function normalizeRunName(name){return String(name).replace(/\.json$/i,'').replace(/^systempulse[-_ ]*/i,'').trim().slice(0,2048)||'Test';}
+function runSignature(r){return JSON.stringify([r.name,validDate(r.time),r.data]);}
+function buildImports(existing,payload,fileName,makeId,now){
+ if(!payload||typeof payload!=='object')throw Error('Nieprawidłowy raport');
+ let incoming;
+ if(payload.schema===archiveSchema){
+  if(!Array.isArray(payload.results)||payload.results.some(r=>!r||typeof r.name!=='string'||!r.name.trim()||r.data==null))throw Error('Nieprawidłowy przebieg');
+  incoming=payload.results;
+ }else incoming=[{name:fileName.replace(/-\d{4}-\d{2}-\d{2}T.*\.json$/i,''),data:payload}];
+ const ids=new Map(existing.map(r=>[r.id,r])),signatures=new Set(existing.map(runSignature)),added=[];
+ for(const raw of incoming){
+  const r={id:typeof raw.id==='string'&&raw.id.trim()&&raw.id.length<=200?raw.id:null,name:normalizeRunName(raw.name),time:measurementDate(raw.data,raw.time),recordedAt:validDate(raw.recordedAt)||now(),data:copy(raw.data)};
+  const sig=runSignature(r);
+  if(r.id&&ids.has(r.id)&&runSignature(ids.get(r.id))===sig||signatures.has(sig)&&(!r.id||ids.has(r.id)))continue;
+  if(!r.id||ids.has(r.id)){do{r.id=makeId();}while(ids.has(r.id));}
+  ids.set(r.id,r);signatures.add(sig);added.push(r);
+ }
+ return added;
+}
+// Native storage is authoritative after successful loading. Legacy WebView data is
+// migrated only when no native archive exists; new captures during loading are merged.
+function createHistoryStore(items,{storage,send,onChange=()=>{},schedule=(f,ms)=>setTimeout(f,ms),cancel=t=>clearTimeout(t)}){
+ let phase=send?'loading':'browser',pending=[],dirty=false,flight=0,sequence=0,timer=null,error='';
+ const notify=()=>onChange();
+ const stopTimer=()=>{if(timer!==null){cancel(timer);timer=null;}};
+ const writeLocal=()=>{try{storage.setItem(legacyKey,JSON.stringify(items));return true;}catch{return false;}};
+ const status=()=>{
+  if(phase==='loading')return 'Wczytywanie trwałej historii Windows…';
+  if(phase==='failed')return 'Historia Windows niedostępna. '+error+' Pobierz kopię JSON przed zamknięciem.';
+  if(phase==='browser')return error||'Zapis w pamięci przeglądarki (ograniczona pojemność).';
+  if(error)return 'Niezapisane zmiany. '+error+' Pobierz kopię lub ponów zapis.';
+  if(flight||dirty)return 'Zapis historii na dysku…';
+  return 'Historia Windows zapisana lokalnie (do 32 MiB).';
+ };
+ function failLoad(message){stopTimer();phase='failed';error=message;dirty=pending.length>0;writeLocal();notify();}
+ function flush(){
+  if(phase!=='ready'||flight||!dirty)return;
+  try{
+   const json=JSON.stringify(archive(items));
+   if(enc.encode(json).length>maxArchiveBytes)throw Error('Limit historii 32 MiB.');
+   dirty=false;flight=++sequence;error='';
+   const id=flight;
+   timer=schedule(()=>{if(flight!==id)return;flight=0;dirty=true;error='Brak potwierdzenia zapisu.';notify();},30000);
+   send('history135:save:'+id+':'+json);
+  }catch(e){stopTimer();flight=0;dirty=true;error=e.message;}
+ }
+ function start(){
+  if(phase==='loading'){try{timer=schedule(()=>failLoad('Brak odpowiedzi programu.'),15000);send('history135:load');}catch(e){failLoad(e.message);}}
+  notify();
+ }
+ function changed(newRuns=[]){
+  if(phase==='loading'){for(const r of newRuns)pending.push(r);writeLocal();}
+  else if(phase==='browser'||phase==='failed'){const ok=writeLocal();if(phase==='browser')error=ok?'':'Limit pamięci przeglądarki. Pobierz kopię przed zamknięciem.';else dirty=true;}
+  else{dirty=true;flush();}
+  notify();
+ }
+ function receive(message){
+  if(typeof message!=='string'||!message.startsWith('history135:'))return false;
+  if(message.startsWith('history135:loaded:')&&phase==='loading'){
+   try{
+    const body=JSON.parse(message.slice('history135:loaded:'.length));
+    if(body!==null&&(!body||body.schema!==archiveSchema||!Array.isArray(body.results)||body.results.some(r=>!validRun(r))||new Set(body.results.map(r=>r.id)).size!==body.results.length))throw Error('Nieprawidłowa historia Windows.');
+    stopTimer();phase='ready';error='';
+    if(body!==null){
+     const known=new Set(body.results.map(r=>r.id));items.length=0;for(const r of body.results)items.push(r);
+     for(const r of pending)if(!known.has(r.id)){items.push(r);known.add(r.id);dirty=true;}
+    }else dirty=true;
+    pending=[];flush();notify();
+   }catch(e){failLoad(e.message);}
+  }else if(message.startsWith('history135:saved:')&&phase==='ready'){
+   const id=Number(message.slice('history135:saved:'.length));
+   if(id!==flight||!flight)return true;
+   stopTimer();flight=0;error='';
+   // Only clear the old storage after native storage confirms a complete write.
+   if(!dirty)try{storage.removeItem(legacyKey);}catch{}
+   flush();notify();
+  }else if(message.startsWith('history135:error:')){
+   const rest=message.slice('history135:error:'.length),sep=rest.indexOf(':'),id=rest.slice(0,sep),detail=rest.slice(sep+1);
+   if(id==='load'&&phase==='loading')failLoad(detail);
+   else if(phase==='ready'&&flight&&Number(id)===flight){stopTimer();flight=0;dirty=true;error=detail;notify();}
+  }
+  return true;
+ }
+ function retry(){if(phase==='ready'&&dirty&&!flight){flush();notify();}}
+ return {start,changed,receive,retry,status,canEdit:()=>phase!=='loading',canRetry:()=>phase==='ready'&&dirty&&!flight,hasUnsaved:()=>!!flight||dirty||phase==='loading'&&items.length>0||phase==='browser'&&!!error};
+}
+if(typeof module!=='undefined')module.exports={flatten,rowsFor,sections,compare,docx,xlsx,crc32,validDate,measurementDate,filterRuns,selectSection,validRun,readLocal,buildImports,createHistoryStore,archive};
+if(!root?.document)return;
+const doc=root.document,bar=doc.getElementById('sp-tools071'),bridge135=root.chrome?.webview;let captureOnly=false,current=null,busy=false;
+let storage135;try{storage135=root.localStorage;}catch{storage135={getItem(){return null},setItem(){throw Error('Brak pamięci lokalnej')},removeItem(){}};}
+const history=readLocal(storage135),makeId=()=>root.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),now=()=>new Date().toISOString();
+const store135=createHistoryStore(history,{storage:storage135,send:bridge135?message=>bridge135.postMessage(message):null,onChange:()=>{if(center.open)refresh();}});
+function remember(name,data,force=false,originalTime=null,imported=false){if(data==null)return null;const normalized=normalizeRunName(name),value=copy(data),signature=JSON.stringify(value),last=[...history].reverse().find(x=>x.name===normalized);if(!force&&last&&JSON.stringify(last.data)===signature)return last;const r={id:makeId(),name:normalized,time:measurementDate(value,originalTime)||(imported?null:now()),recordedAt:now(),data:value};history.push(r);store135.changed([r]);return r;}
 function download(name,ext,bytes,mime){const u=URL.createObjectURL(new Blob([bytes],{type:mime}));const a=doc.createElement('a');a.href=u;a.download='SystemPulse-'+name.replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,95)+'-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+ext;doc.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),15000);}
 const panel=doc.createElement('dialog');panel.className='sp-bench076 sp-report132';panel.innerHTML='<h2 data-title>Wyniki diagnostyki</h2><p data-info role="status"></p><div class="sp-smart-actions"><button data-format="pdf">PDF</button><button data-format="docx">Word (.docx)</button><button data-format="xlsx">Excel (.xlsx)</button><button data-format="json">JSON</button><button data-close>Zamknij</button></div><label>Zakres eksportu <select data-section><option value="">Cały raport</option></select></label><div class="sp-smart-table" data-preview></div>';doc.body.append(panel);const q=s=>panel.querySelector(s);
 const print=doc.createElement('article');print.id='sp-print132';print.hidden=true;panel.append(print);
 function makeTable(rows){const t=doc.createElement('table');const head=doc.createElement('thead'),body=doc.createElement('tbody');rows.forEach((r,i)=>{const tr=doc.createElement('tr');r.forEach(v=>{const td=doc.createElement(i===0?'th':'td');td.textContent=show(v);tr.append(td);});(i===0?head:body).append(tr);});t.append(head,body);return t;}
 function dateLabel(t){return validDate(t)?new Date(t).toLocaleString():'Data pomiaru nieznana';}
-function preview(){const selection=q('[data-section]').value;const data=selection===''?current.data:selectSection(current.data,Number(selection));q('[data-preview]').replaceChildren();let remaining=100,total=0;const parts=sections(data);for(const section of parts){total+=section.rows.length-1;if(remaining<=0)continue;const h=doc.createElement('h3');h.textContent=section.title;const part=section.rows.slice(1,remaining+1);q('[data-preview]').append(h,makeTable([section.rows[0],...part]));remaining-=part.length;}q('[data-info]').textContent='Data pomiaru: '+dateLabel(current.time)+'. Sekcje: '+parts.length+' · Parametry: '+total+'. '+(total>100?'Podgląd: 100 pozycji; eksport: wszystkie. ':'Eksport obejmuje wybrany zakres. ')+notice;}
+function preview(){const selection=q('[data-section]').value;const data=selection===''?current.data:selectSection(current.data,Number(selection));q('[data-preview]').replaceChildren();let remaining=100,total=0;const parts=sections(data);for(const section of parts){total+=section.rows.length-1;if(remaining<=0)continue;const h=doc.createElement('h3');h.textContent=section.title;const part=section.rows.slice(1,remaining+1);q('[data-preview]').append(h,makeTable([section.rows[0],...part]));remaining-=part.length;}q('[data-info]').textContent='Data pomiaru: '+dateLabel(current.time)+'. Sekcje: '+parts.length+' · Parametry: '+total+'. '+(total>100?'Podgląd: 100 pozycji; eksport: wszystkie. ':'Eksport obejmuje wybrany zakres. ')+store135.status();}
 function offer(name,data,store=true,originalTime=null){if(data==null)return;const saved=store?remember(name,data,captureOnly):null;if(captureOnly)return;current={name:String(name).replace(/\.json$/i,'').replace(/^systempulse[-_ ]*/i,''),data:copy(data),time:measurementDate(data,originalTime||saved?.time)};q('[data-title]').textContent='Wyniki — '+current.name;const sel=q('[data-section]');sel.replaceChildren(new Option('Cały raport',''));sections(current.data).forEach((sec,i)=>{if(sec.rows[0].length===2)sel.append(new Option(sec.title,String(i)));});sel.disabled=sel.options.length===1;preview();if(!panel.open)panel.showModal();}
 q('[data-section]').onchange=preview;
 function selected(){const sel=q('[data-section]').value;if(sel==='')return {name:current.name,data:current.data};const index=Number(sel),data=selectSection(current.data,index);let time=current.time;if(current.data?.schema==='systempulse-results-v1'){let n=index;for(const run of current.data.results){const count=individual(run.data).length;if(n<count){time=run.time;break;}n-=count;}}data.measurementTime=time;return {name:current.name+'-'+data.title,data};}
@@ -105,15 +199,68 @@ function finishPDF(message){busy=false;q('[data-section]').disabled=q('[data-sec
 function pdf(){const chosen=selected();busy=true;q('[data-section]').disabled=true;for(const el of panel.querySelectorAll('button'))el.disabled=true;const h=doc.createElement('h1');h.textContent='SystemPulse Pro — '+chosen.name;const p=doc.createElement('p');p.textContent='Data pomiaru: '+dateLabel(chosen.data.measurementTime||current.time)+' • Wygenerowano: '+new Date().toLocaleString()+' • Brak danych nie oznacza sprawności.';print.replaceChildren(h,p);for(const section of sections(chosen.data)){const heading=doc.createElement('h2');heading.textContent=section.title;print.append(heading,makeTable(section.rows));}print.hidden=false;doc.body.classList.add('sp-print-mode132');if(root.chrome?.webview){root.chrome.webview.postMessage('report104:pdf');}else{root.print();finishPDF('Zakończono okno drukowania.');}}
 for(const el of panel.querySelectorAll('[data-format]'))el.onclick=()=>{if(!current||busy)return;try{const {name,data}=selected();switch(el.dataset.format){case 'pdf':pdf();break;case 'docx':download(name,'docx',docx(name+' | pomiar: '+dateLabel(data.measurementTime||current.time),data),'application/vnd.openxmlformats-officedocument.wordprocessingml.document');break;case 'xlsx':download(name,'xlsx',xlsx(name+' | pomiar: '+dateLabel(data.measurementTime||current.time),data),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');break;case 'json':download(name,'json',JSON.stringify(data,null,2),'application/json');break;}if(!busy)q('[data-info]').textContent='Przekazano plik do zapisania.';}catch(e){if(busy)finishPDF('Błąd PDF: '+e.message);else q('[data-info]').textContent='Błąd eksportu: '+e.message;}};
 q('[data-close]').onclick=()=>{if(!busy)panel.close();};panel.addEventListener('cancel',e=>{if(busy)e.preventDefault();});root.chrome?.webview?.addEventListener('message',e=>{if(busy&&typeof e.data==='string'&&e.data.startsWith('report104:result:'))finishPDF(e.data.slice('report104:result:'.length));});
-const center=doc.createElement('dialog');center.className='sp-bench076 sp-report132';center.innerHTML='<h2>Panel serwisowy — wyniki i porównania</h2><p>Historia lokalna, bez danych klientów, wycen i przyjmowania sprzętu. Wybierz przebiegi tego samego testu do porównania. Różnica liczbowa nie oznacza automatycznie poprawy ani pogorszenia. Dla zmienionej lub niejednoznacznej identyfikacji podzespołu różnica nie jest wyliczana.</p><p data-state role="status"></p><label>Szukaj testu <input data-search type="search" placeholder="np. CPU, SSD, RAM"></label><label>Rodzaj testu <select data-kind></select></label><label>Od (UTC) <input data-from type="date"></label><label>Do (UTC) <input data-to type="date"></label><button data-reset>Wyczyść filtry</button><label>Wynik A <select data-a></select></label><label>Wynik B <select data-b></select></label><div class="sp-smart-actions"><button data-one>Raport A</button><button data-two>Raport B</button><button data-compare>Porównaj A / B</button><button data-all>Pełny raport wszystkich zapisanych testów</button><button data-filtered>Raport wyników z filtra</button><button data-import>Import JSON</button><input data-file type="file" accept=".json,application/json" hidden><button data-refresh>Odśwież</button><button data-clear>Wyczyść historię wyników</button><button data-close>Zamknij</button></div>';doc.body.append(center);const c=s=>center.querySelector(s),get=s=>history.find(x=>x.id===c(s).value);
+const center=doc.createElement('dialog');center.className='sp-bench076 sp-report132';center.innerHTML='<h2>Panel serwisowy — wyniki i porównania</h2><p>Historia lokalna, bez danych klientów, wycen i przyjmowania sprzętu. Wybierz przebiegi tego samego testu do porównania. Różnica liczbowa nie oznacza automatycznie poprawy ani pogorszenia. Dla zmienionej lub niejednoznacznej identyfikacji podzespołu różnica nie jest wyliczana.</p><p data-state role="status"></p><label>Szukaj testu <input data-search type="search" placeholder="np. CPU, SSD, RAM"></label><label>Rodzaj testu <select data-kind></select></label><label>Od (UTC) <input data-from type="date"></label><label>Do (UTC) <input data-to type="date"></label><button data-reset>Wyczyść filtry</button><label>Wynik A <select data-a></select></label><label>Wynik B <select data-b></select></label><div class="sp-smart-actions"><button data-one>Raport A</button><button data-two>Raport B</button><button data-compare>Porównaj A / B</button><button data-assess136>Ocena i zalecenia dla wyniku A</button><button data-trends136>Trendy temperatur, wydajności i SMART</button><button data-temps136>Zapisz bieżące temperatury</button><button data-all>Pełny raport wszystkich zapisanych testów</button><button data-filtered>Raport wyników z filtra</button><button data-backup>Zapisz kopię całej historii (JSON)</button><button data-import>Import / przywróć kopię JSON</button><button data-delete>Usuń wybrany wynik A</button><button data-retry>Ponów zapis historii</button><input data-file type="file" accept=".json,application/json" hidden><button data-refresh>Odśwież</button><button data-clear>Wyczyść historię wyników</button><button data-close>Zamknij</button></div>';doc.body.append(center);const c=s=>center.querySelector(s),get=s=>history.find(x=>x.id===c(s).value);
 function visible(){return filterRuns(history,c('[data-search]').value,c('[data-kind]').value,c('[data-from]').value,c('[data-to]').value);}
-function refresh(){const kind=c('[data-kind]'),oldKind=kind.value;kind.replaceChildren(new Option('Wszystkie testy',''));for(const name of [...new Set(history.map(r=>r.name))].sort((a,b)=>a.localeCompare(b,'pl')))kind.append(new Option(name,name));if([...kind.options].some(o=>o.value===oldKind))kind.value=oldKind;const filtered=visible();for(const sel of [c('[data-a]'),c('[data-b]')]){const old=sel.value;sel.replaceChildren(new Option('— wybierz —',''));for(const r of [...filtered].reverse())sel.append(new Option(r.name+' | '+dateLabel(r.time),r.id));if(filtered.some(r=>r.id===old))sel.value=old;}c('[data-state]').textContent='Widoczne: '+filtered.length+' / '+history.length+' przebiegów. '+notice;}
+function refresh(){const kind=c('[data-kind]'),oldKind=kind.value;kind.replaceChildren(new Option('Wszystkie testy',''));for(const name of [...new Set(history.map(r=>r.name))].sort((a,b)=>a.localeCompare(b,'pl')))kind.append(new Option(name,name));if([...kind.options].some(o=>o.value===oldKind))kind.value=oldKind;const filtered=visible();for(const sel of [c('[data-a]'),c('[data-b]')]){const old=sel.value;sel.replaceChildren(new Option('— wybierz —',''));for(const r of [...filtered].reverse())sel.append(new Option(r.name+' | '+dateLabel(r.time),r.id));if(filtered.some(r=>r.id===old))sel.value=old;}c('[data-state]').textContent='Widoczne: '+filtered.length+' / '+history.length+' przebiegów. '+store135.status();c('[data-delete]').disabled=!store135.canEdit();c('[data-clear]').disabled=!store135.canEdit();c('[data-import]').disabled=!store135.canEdit();c('[data-retry]').disabled=!store135.canRetry();}
 for(const attr of ['data-search','data-kind','data-from','data-to'])c('['+attr+']').addEventListener(attr==='data-search'?'input':'change',refresh);
+// Assessment and history charts use the saved results only. They never start a test.
+const trendsDialog=doc.createElement('dialog');trendsDialog.className='sp-bench076 sp-report132';
+trendsDialog.innerHTML='<h2>Trendy zapisanych pomiarów</h2><p data-summary136 role="status"></p><div data-warnings136></div><label>Parametr i podzespół <select data-series136></select></label><p data-detail136></p><canvas data-chart136 width="900" height="300" aria-label="Wykres zapisanych pomiarów"></canvas><div class="sp-smart-table" data-points136></div><div class="sp-smart-actions"><button data-selected136>Raport wybranego trendu</button><button data-all136>Raport wszystkich trendów</button><button data-close136>Zamknij</button></div>';
+doc.body.append(trendsDialog);const t136=s=>trendsDialog.querySelector(s);let trendReport=null;
+function chart136(series){
+ const canvas=t136('[data-chart136]'),ctx=canvas.getContext('2d');if(!ctx)return;
+ const W=canvas.width,H=canvas.height;ctx.clearRect(0,0,W,H);ctx.fillStyle='#102236';ctx.fillRect(0,0,W,H);if(!series?.points.length)return;
+ const pts=series.points.slice(-120),ys=pts.map(p=>p.value),ts=pts.map(p=>Date.parse(p.date));
+ const low=Math.min(...ys),high=Math.max(...ys),pad=low===high?Math.max(Math.abs(low)*.05,1):(high-low)*.08,min=low-pad,max=high+pad;
+ const left=90,right=W-28,top=20,bottom=H-54,x=i=>ts.at(-1)===ts[0]?(left+right)/2:left+(ts[i]-ts[0])/(ts.at(-1)-ts[0])*(right-left),y=v=>bottom-(v-min)/(max-min)*(bottom-top);
+ ctx.font='15px Segoe UI, sans-serif';ctx.fillStyle='#d5e6f4';ctx.strokeStyle='#39546b';ctx.lineWidth=1;
+ for(let i=0;i<5;i++){const value=min+(max-min)*i/4,py=y(value);ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();ctx.fillText(String(Number(value.toPrecision(4))),8,py+5);}
+ ctx.strokeStyle='#55d8ed';ctx.lineWidth=2.5;ctx.beginPath();pts.forEach((p,i)=>{if(i===0)ctx.moveTo(x(i),y(p.value));else ctx.lineTo(x(i),y(p.value));});ctx.stroke();
+ ctx.fillStyle='#73e6f7';for(const [i,p] of pts.entries()){ctx.beginPath();ctx.arc(x(i),y(p.value),3.7,0,Math.PI*2);ctx.fill();}
+ ctx.fillStyle='#d5e6f4';ctx.fillText(pts[0].date.slice(0,16).replace('T',' '),left,H-20);const last=pts.at(-1).date.slice(0,16).replace('T',' ');if(pts.length>1)ctx.fillText(last,right-ctx.measureText(last).width,H-20);
+}
+function showTrend136(){
+ const series=trendReport?.rows[Number(t136('[data-series136]').value)];
+ t136('[data-selected136]').disabled=!series;t136('[data-all136]').disabled=!trendReport?.rows.length;
+ const target=t136('[data-points136]');target.replaceChildren();t136('[data-detail136]').textContent=series?series.note+' • '+series.points.length+' punktów • Ostatni pomiar: '+series.last+' '+series.unit+(series.warning?' • '+series.warning:'')+(series.conflicts?' • Pominięte sprzeczne daty: '+series.conflicts:''):'Brak porównywalnych zapisanych pomiarów.';
+ chart136(series);if(series)target.append(makeTable([['Data pomiaru (UTC)','Wartość ('+series.unit+')'],...series.points.slice(-20).map(p=>[p.date,p.value])]));
+}
+c('[data-assess136]').onclick=()=>{const r=get('[data-a]');if(!r||!root.spInsights136){c('[data-state]').textContent='Wybierz zapisany wynik A.';return;}offer('Ocena-'+r.name,root.spInsights136.assess(r),false,r.time);};
+c('[data-temps136]').onclick=async()=>{
+ const b=c('[data-temps136]');b.disabled=true;try{
+ const data=await (root.spReadSensors089?root.spReadSensors089():fetch('/api/sensors',{cache:'no-store',signal:AbortSignal.timeout(5000)}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}));
+ if(!Array.isArray(data?.sensors)||!data.sensors.length)throw Error('Brak odczytanych czujników');
+ remember('Temperatury',{schema:'systempulse-temperature-snapshot-v1',timestamp:data.timestamp||now(),sensors:data.sensors},false);refresh();c('[data-state]').textContent='Zapisano odczyt '+data.sensors.length+' czujników do historii. '+store135.status();
+ }catch(e){c('[data-state]').textContent='Nie zapisano temperatur: '+e.message;}finally{b.disabled=false;}
+};
+c('[data-trends136]').onclick=()=>{
+ if(!root.spInsights136)return;trendReport=root.spInsights136.trends(visible());
+ const sel=t136('[data-series136]');sel.replaceChildren();trendReport.rows.forEach((r,i)=>sel.append(new Option(r.name+' ('+r.unit+')',String(i))));
+ const warnings=trendReport.rows.filter(r=>r.warning);t136('[data-summary136]').textContent='Serie: '+trendReport.rows.length+' • Ostrzeżenia SMART: '+warnings.length+' • Wykres: do 120 ostatnich punktów; raport: wszystkie. '+trendReport.scope;
+ const box=t136('[data-warnings136]');box.replaceChildren();for(const r of warnings){const p=doc.createElement('p');p.className='sp-smart-warning';p.textContent=r.name+': '+r.warning;box.append(p);}
+ showTrend136();if(!trendsDialog.open)trendsDialog.showModal();
+};
+t136('[data-series136]').onchange=showTrend136;
+t136('[data-selected136]').onclick=()=>{const r=trendReport?.rows[Number(t136('[data-series136]').value)];if(r)offer('Trend-'+r.name,{...trendReport,rows:[r]},false);};
+t136('[data-all136]').onclick=()=>{if(trendReport?.rows.length)offer('Trendy-diagnostyczne',trendReport,false);};
+t136('[data-close136]').onclick=()=>trendsDialog.close();
 c('[data-reset]').onclick=()=>{for(const attr of ['data-search','data-kind','data-from','data-to'])c('['+attr+']').value='';refresh();};
 c('[data-filtered]').onclick=()=>{const items=visible();if(items.length)offer('Raport-wybranych-testów',{schema:'systempulse-results-v1',results:copy(items)},false);else c('[data-state]').textContent='Brak wyników dla filtra.';};
-c('[data-one]').onclick=()=>{const r=get('[data-a]');if(r)offer(r.name,{schema:'systempulse-results-v1',results:[copy(r)]},false,r.time);};c('[data-two]').onclick=()=>{const r=get('[data-b]');if(r)offer(r.name,{schema:'systempulse-results-v1',results:[copy(r)]},false,r.time);};c('[data-compare]').onclick=()=>{const a=get('[data-a]'),b=get('[data-b]');if(!a||!b||a.id===b.id||a.name!==b.name){c('[data-state]').textContent='Wybierz dwa różne przebiegi tego samego testu.';return;}offer('Porównanie-'+a.name,compare(a,b),false);};c('[data-all]').onclick=()=>{if(history.length)offer('Pełny-raport',{schema:'systempulse-results-v1',results:copy(history)},false);else c('[data-state]').textContent='Nie wykonano ani nie zaimportowano wyników.';};c('[data-refresh]').onclick=refresh;c('[data-clear]').onclick=()=>{if(root.confirm('Usunąć lokalną historię wyników? Pobrane pliki nie zostaną usunięte.')){history=[];notice='';try{localStorage.removeItem(key);}catch{}refresh();}};c('[data-import]').onclick=()=>c('[data-file]').click();c('[data-file]').onchange=async e=>{try{const f=e.target.files[0];if(!f||f.size>20*1024*1024)throw Error('Limit importu: 20 MiB');const data=JSON.parse(await f.text());if(!data||typeof data!=='object')throw Error('Nieprawidłowy raport');if(data.schema==='systempulse-results-v1'&&Array.isArray(data.results)){if(data.results.some(r=>!r||typeof r.name!=='string'||r.data==null))throw Error('Nieprawidłowy przebieg');for(const r of data.results)remember(r.name,r.data,true,r.time,true);}else remember(f.name.replace(/-\d{4}-\d{2}-\d{2}T.*\.json$/i,''),data,true,null,true);refresh();}catch(err){c('[data-state]').textContent='Import: '+err.message;}finally{e.target.value='';}};c('[data-close]').onclick=()=>center.close();
+c('[data-one]').onclick=()=>{const r=get('[data-a]');if(r)offer(r.name,{schema:'systempulse-results-v1',results:[copy(r)]},false,r.time);};c('[data-two]').onclick=()=>{const r=get('[data-b]');if(r)offer(r.name,{schema:'systempulse-results-v1',results:[copy(r)]},false,r.time);};c('[data-compare]').onclick=()=>{const a=get('[data-a]'),b=get('[data-b]');if(!a||!b||a.id===b.id||a.name!==b.name){c('[data-state]').textContent='Wybierz dwa różne przebiegi tego samego testu.';return;}offer('Porównanie-'+a.name,compare(a,b),false);};c('[data-all]').onclick=()=>{if(history.length)offer('Pełny-raport',{schema:'systempulse-results-v1',results:copy(history)},false);else c('[data-state]').textContent='Nie wykonano ani nie zaimportowano wyników.';};c('[data-refresh]').onclick=refresh;
+c('[data-retry]').onclick=()=>store135.retry();
+c('[data-backup]').onclick=()=>{try{download('Kopia-historii','json',JSON.stringify(archive(history)),'application/json');c('[data-state]').textContent='Przekazano kopię '+history.length+' przebiegów do zapisania. '+store135.status();}catch(e){c('[data-state]').textContent='Błąd kopii: '+e.message;}};
+c('[data-delete]').onclick=()=>{const r=get('[data-a]');if(!r||!store135.canEdit())return;if(root.confirm('Usunąć tylko wybrany przebieg: '+r.name+' | '+dateLabel(r.time)+'?')){history.splice(history.indexOf(r),1);store135.changed();refresh();}};
+c('[data-clear]').onclick=()=>{if(store135.canEdit()&&root.confirm('Usunąć CAŁĄ lokalną historię wyników? Pobrane kopie i pliki raportów nie zostaną usunięte.')){history.length=0;store135.changed();refresh();}};
+c('[data-import]').onclick=()=>{if(store135.canEdit())c('[data-file]').click();};
+c('[data-file]').onchange=async e=>{try{
+ const f=e.target.files[0];if(!f)return;if(f.size>2*maxArchiveBytes)throw Error('Limit importu: 64 MiB. Importuj mniejsze raporty.');
+ const data=JSON.parse(await f.text()),added=buildImports(history,data,f.name,makeId,now);
+ for(const r of added)history.push(r);if(added.length)store135.changed(added);refresh();c('[data-state]').textContent='Dodano '+added.length+' nowych przebiegów. Powtórne wpisy o tym samym identyfikatorze i danych pominięto. '+store135.status();
+ }catch(err){c('[data-state]').textContent='Import: '+err.message;}finally{e.target.value='';}};
+c('[data-close]').onclick=()=>center.close();
 const button=doc.createElement('button');button.type='button';button.dataset.spTool='true';button.dataset.spToolId='service115';button.textContent='Panel serwisowy / Wyniki';if(bar){bar.append(button);button.onclick=()=>{refresh();if(!center.open)center.showModal();};if(!root.chrome?.webview){bar.hidden=false;}}
 // Existing test exporters are pure result builders. Capture on completion, never trigger a test.
 function capture(fn){const old=captureOnly;captureOnly=true;try{fn();}finally{captureOnly=old;}}
-root.spReports132={offer,remember,capture,open:()=>button.click()};
+root.spReports132={offer,remember,capture,open:()=>button.click(),hasUnsavedHistory:()=>store135.hasUnsaved()};
+bridge135?.addEventListener('message',e=>store135.receive(e.data));store135.start();
 })(typeof window==='undefined'?null:window);
