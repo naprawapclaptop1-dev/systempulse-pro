@@ -46,9 +46,74 @@ function assess(run,smartAssess){
   if(/^systempulse-(driver-inventory|usb|audio|bluetooth)-v1$/.test(d.schema||'')){
    for(const x of arr(d.rows)){const known=Number.isInteger(x.code)&&x.code>=0;add(titleOf(x,'Urządzenie'),x.present===false?'na':!known?'unknown':x.code!==0?'warn':'ok',known?'Kod urządzenia Windows: '+x.code:'Brak kodu Windows.',known&&x.code!==0?'Sprawdź ten kod w Menedżerze urządzeń i zgodność sterownika.':'Kod Windows nie jest pełnym testem funkcjonalnym.');}if(!arr(d.rows).length)add(title,'unknown','Brak urządzeń.','Sprawdź odczyt.');return;
   }
+  if(d.schema==='systempulse-display-v1'){
+   for(const x of arr(d.patterns)){const tested=x?.shown===true&&['ok','defect'].includes(x.result);add(titleOf(x,'Wzorzec'),!tested?'unknown':x.result==='defect'?'warn':'measurement',!tested?'Nie oceniono wzorca.':x.result==='defect'?'Użytkownik zgłosił defekt wzorca.':'Użytkownik nie zauważył defektu wzorca.','Ocena wzrokowa; sprawdź matrycę, przewód i obraz na drugim ekranie, jeśli potrzeba.');}
+   if(!arr(d.patterns).length)add(title,'unknown','Brak wzorców.','Wykonaj test matrycy.');return;
+  }
+  if(d.schema==='systempulse-keyboard-v1'){
+   const tested=arr(d.tested).filter(x=>typeof x==='string'),missing=arr(d.notObserved);
+   add(title,tested.length?'measurement':'unknown','Zaobserwowane kody klawiszy: '+tested.length+'; niezaobserwowane: '+missing.length+'.','Sprawdź fizycznie wymagane klawisze; brak zdarzenia nie oznacza awarii i nie każdy układ ma wszystkie kody.');return;
+  }
+  if(d.schema==='systempulse-pointer-v1'){
+   const events=counter(d.moves)&&d.moves>0||counter(d.wheelEvents)&&d.wheelEvents>0||obj(d.buttons)&&Object.values(d.buttons).some(v=>counter(v)&&v>0);
+   add(title,events?'measurement':'unknown','Ruchy: '+format(d.moves)+'; przewijanie: '+format(d.wheelEvents)+'.','Sprawdź ruch, przyciski i przewijanie. Zdarzenia logiczne nie rozróżniają zawsze myszy i touchpada.');return;
+  }
+  if(d.schema==='systempulse-camera-v1'){
+   const valid=finite(d.width)&&finite(d.height)&&d.width>0&&d.height>0;add(titleOf(d,'Kamera'),valid?'measurement':'unknown',valid?format(d.width)+' × '+format(d.height)+' px; '+format(d.frameRate)+' kl./s według ustawień.':'Brak potwierdzonego obrazu.','Sprawdź jakość obrazu, ostrość i uprawnienia. Metadane nie oceniają obrazu.');return;
+  }
+  if(d.schema==='systempulse-microphone-v1'){
+   const valid=counter(d.observations)&&d.observations>0;const clipped=valid&&counter(d.clippedSamples)&&d.clippedSamples>0;
+   add(title,!valid?'unknown':clipped?'warn':'measurement',valid?'Szczyt '+format(d.peakDbfs)+' dBFS; próbki z przesterem: '+format(d.clippedSamples)+'.':'Brak obserwacji sygnału.',clipped?'Zmniejsz poziom wejściowy i powtórz odsłuch; przester nie jest dowodem usterki.':'Oceń odsłuch, poziom sygnału i ustawienia wejścia.');return;
+  }
+  if(d.schema==='systempulse-monitor-v1'){
+   for(const x of arr(d.rows)){const ident=x?.edid?.id||x?.productCode||x?.model,known=typeof ident==='string'&&ident.trim();add(x?.edid?.name||titleOf(x,'Ekran'),known?'measurement':'unknown',known?'Identyfikacja EDID/WMI: '+ident+'; producent: '+String(x?.edid?.vendor||x?.manufacturer||'N/D')+'.':'Brak jednoznacznego wpisu EDID.','EDID identyfikuje parametry, nie sprawność obrazu. Wykonaj test wzrokowy matrycy.');}
+   if(!arr(d.rows).length)add(title,'unknown','Brak ekranów EDID.','Sprawdź połączenie i odczyt.');return;
+  }
+  if(['systempulse-refresh-v1','systempulse-refresh-export-v1'].includes(d.schema)){
+   const modes=d.schema==='systempulse-refresh-v1'?d:d.mode;
+   for(const x of arr(modes?.rows).filter(x=>x?.current===true))add(x.device||'Tryb ekranu',finite(x.hz)&&x.hz>0?'measurement':'unknown','Bieżący tryb Windows: '+format(x.width)+' × '+format(x.height)+'; '+format(x.hz)+' Hz.','Porównaj z ustawieniami ekranu i specyfikacją. Nie jest to pomiar panelu.');
+   const m=d.measurement;if(m)add('Animacja WebView',finite(m.averageFps)&&m.averageFps>0?'measurement':'unknown','Średnia animacji '+format(m.averageFps)+' kl./s; długie przerwy '+format(m.longGaps)+'.','FPS animacji nie jest częstotliwością fizycznej matrycy.');
+   if(!arr(modes?.rows).some(x=>x?.current===true)&&!m)add(title,'unknown','Brak bieżącego trybu lub pomiaru.','Sprawdź odczyt ekranu.');return;
+  }
+  if(d.schema==='systempulse-network-v1'){
+   for(const x of arr(d.rows))add(titleOf(x,'Interfejs'),x?.status==='Up'&&arr(x.addresses).length?'measurement':'unknown','Stan: '+String(x?.status||'N/D')+'; adresy: '+arr(x?.addresses).length+'.','Brak aktywnego łącza nie dowodzi awarii sprzętu; sprawdź konfigurację i połączenie.');
+   for(const x of arr(d.probes)){const success=x?.status==='Success'&&finite(x.rttMs);add('Próba '+String(x?.address||''),success?'measurement':x?.status?'warn':'unknown',success?format(x.rttMs)+' ms':String(x?.status||'N/D'),'Brak odpowiedzi ICMP może wynikać z filtrowania; zweryfikuj połączenie inną metodą.');}
+   if(!arr(d.rows).length&&!arr(d.probes).length)add(title,'unknown','Brak odczytu sieci.','Sprawdź połączenie.');return;
+  }
+  if(d.schema==='systempulse-internet-v1'){
+   for(const x of arr(d.rows)){const valid=typeof x?.dnsStatus==='string'&&typeof x?.httpsStatus==='string',success=x?.dnsStatus==='Success'&&x?.httpsStatus==='Response';add(String(x?.host||'Host'),!valid?'unknown':success?'measurement':'warn','DNS: '+String(x?.dnsStatus||'N/D')+'; HTTPS: '+String(x?.httpsStatus||'N/D')+'; HTTP: '+format(x?.httpStatus)+'.','Odpowiedź HTTP potwierdza jedynie połączenie z hostem; nie ocenia całego internetu. Przy błędzie sprawdź też DNS, zaporę i usługę.');}
+   if(!arr(d.rows).length)add(title,'unknown','Brak prób.','Wykonaj test połączenia.');return;
+  }
+  if(d.schema==='systempulse-router-v1'){
+   for(const x of arr(d.rows)){const samples=arr(x?.samples),count=samples.filter(p=>p?.status==='Success'&&finite(p.rttMs)).length;add(String(x?.address||'Brama'),!samples.length?'unknown':count<samples.length?'warn':'measurement','Odpowiedzi ICMP: '+count+'/'+samples.length+'.','Brama może filtrować ICMP. Sprawdź kabel lub Wi-Fi i stan połączenia, zanim ocenisz router.');}
+   if(!arr(d.rows).length)add(title,'unknown','Brak pomiaru bramy.','Sprawdź konfigurację bramy.');return;
+  }
+  if(d.schema==='systempulse-speed-v1'){
+   for(const x of arr(d.rows)){const valid=x?.status==='Success'&&counter(x.bytes)&&x.bytes>0&&x.bytes===x.requestedBytes&&finite(x.elapsedMs)&&x.elapsedMs>0;add(x?.direction==='upload'?'Wysyłanie':x?.direction==='download'?'Pobieranie':'Transfer',valid?'measurement':x?.status?'warn':'unknown',valid?format(x.bytes*8/x.elapsedMs/1000)+' Mb/s; host '+String(d.host||'N/D')+'.':'Pomiar niepotwierdzony: '+String(x?.status||'N/D')+'.','Wynik zależy od wybranego hosta i warunków, nie jest pomiarem maksymalnej prędkości urządzenia.');}
+   if(!arr(d.rows).length)add(title,'unknown','Brak transferów.','Wykonaj test przy stabilnym połączeniu.');return;
+  }
+  if(d.schema==='systempulse-crash-v1'){
+   const kinds={bsod:'BSOD',whea:'WHEA',power:'Kernel-Power',shutdown:'Nieoczekiwane zamknięcie'};
+   for(const [k,n] of Object.entries(kinds)){const count=arr(d.rows).filter(x=>x?.kind===k).length;if(count)add(n,'warn','Wpisy dziennika: '+count+'; okres '+format(d.days)+' dni.','Wpis może dotyczyć tego samego incydentu co inny wpis. Sprawdź dziennik i zrzut; nie przypisuj przyczyny na podstawie pojedynczego kodu.');}
+   if(!arr(d.rows).length)add(title,d.eventComplete===true&&d.truncated===false&&!arr(d.errors).length?'ok':'unknown','Brak zwróconych wpisów awarii.','Odczyt nie wyklucza innych awarii.');
+   if(d.eventComplete!==true||d.dumpComplete!==true||d.truncated||d.dumpsTruncated||arr(d.errors).length)add('Zakres dzienników','unknown','Odczyt niepełny lub ograniczony.','Sprawdź uprawnienia, okres i pełne dzienniki.');return;
+  }
+  if(d.schema==='systempulse-windows-update-v1'){
+   const failures=arr(d.history).filter(x=>[3,4,5].includes(x?.result));if(failures.length)for(const x of failures)add(String(x.title||'Aktualizacja'),'warn','Historyczny kod wyniku '+format(x.result)+'; '+String(x.date||'')+'.','Sprawdź historię aktualizacji i kod HRESULT. Nie oznacza bieżącej awarii systemu.');
+   else add(title,d.historyComplete===true&&!arr(d.errors).length?'measurement':'unknown','Brak zwróconych wyników aktualizacji z błędami lub przerwaniem.','Sprawdź stan aktualizacji w ustawieniach Windows.');
+   if(d.historyComplete!==true&&failures.length)add('Zakres historii','unknown','Historia niepełna.','Powtórz odczyt.');return;
+  }
+  if(d.schema==='systempulse-windows-repair-v1'||d.schema==='systempulse-repair-services-v1'){
+   for(const x of arr(d.results)){const code=x?.exitCode,valid=Number.isInteger(code);add(String(x?.mode||'Narzędzie Windows'),!valid?'unknown':code===0?'measurement':'warn','Kod zakończenia: '+format(code)+'.',code===3010?'Zapisz pracę i uruchom ponownie Windows samodzielnie.':'Sprawdź komunikat i dziennik narzędzia; kod 0 nie dowodzi usunięcia usterki.');}
+   const services=arr(d.services?.services||d.services);
+   for(const x of services)add(String(x?.name||'Usługa'),x?.state?'measurement':'unknown','Stan: '+String(x?.state||'N/D')+'; start: '+String(x?.startMode||'N/D')+'.','Usługa ręczna nie musi pracować stale; nie zmieniaj trybu bez diagnozy.');
+   if(!arr(d.results).length&&!services.length)add(title,'unknown','Brak danych naprawy.','Sprawdź raport.');return;
+  }
+  if(d.schema==='systempulse-processes-v1'){add(title,arr(d.rows).length?'measurement':'unknown','Obserwowane procesy w raporcie: '+arr(d.rows).length+'.','Obciążenie procesu nie dowodzi uszkodzenia sprzętu.');return;}
+  if(d.scope==='provider telemetry only; no PSU diagnosis'){add(title,arr(d.series).length?'measurement':'unknown','Serie telemetryczne: '+arr(d.series).length+'.','Odczyty czujników nie pozwalają ocenić sprawności fizycznej zasilacza.');return;}
   add(title,'unknown','Nie ma reguły automatycznej dla tego rodzaju raportu.','Sprawdź szczegółowy wynik i wykonaj odpowiedni test ręczny.');
  }
- inspect(run?.data,run?.name||'Test');
+ try{inspect(run?.data,run?.name||'Test');}catch{add(run?.name||'Test','unknown','Niepoprawna lub niepełna struktura odczytu.','Sprawdź zapisany raport i wykonaj odczyt ponownie.');}
  return {schema:'systempulse-insights-v1',measurementTime:time(run?.time),test:run?.name||'Test',scope:'Ocena zakresu zapisanych danych, nie orzeczenie o sprawności sprzętu.',rows};
 }
 function trends(runs){
