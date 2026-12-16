@@ -11,6 +11,12 @@ function assess(run,smartAssess){
  const add=(name,status,detail,advice)=>rows.push({name,status,result:statusNames[status],detail,advice});
  function inspect(d,title){
   if(!obj(d)){add(title,'unknown','Brak danych.','Wykonaj odczyt ponownie.');return;}
+  if(d.schema==='systempulse-gpu-inventory-v1'){
+   for(const x of arr(d.rows)){const code=x?.code,status=x?.present!==true?'unknown':Number.isInteger(code)&&code!==0?'warn':'measurement';add(titleOf(x,'GPU PnP'),status,'Obecność: '+(x?.present===true?'potwierdzona':'N/D')+'; kod PnP: '+format(code)+'; sterownik: '+String(x?.driver||'N/D')+'.','Sprawdź identyfikator i sterownik; sam odczyt nie potwierdza pełnej sprawności GPU.');}
+   for(const x of arr(d.dxgi)){add(titleOf(x,'GPU DXGI'),'measurement','Adapter '+String(x?.adapterLuid||'N/D')+'; '+(x?.software?'programowy':x?.remote?'zdalny':'udostępniony DirectX')+'.','Adapter DXGI może odpowiadać temu samemu urządzeniu PnP; nie sumuj obu list. Test wybierz osobno.');}
+   if(!arr(d.rows).length&&!arr(d.dxgi).length)add(title,'unknown','Nie wykryto kart w dostępnych źródłach.','Sprawdź BIOS/UEFI, sprzęt i sterowniki; brak wpisu nie dowodzi braku karty.');
+   return;
+  }
   if(d.schema==='systempulse-auto-v1'){
    for(const r of arr(d.rows)){const name=titleOf(r,'Kontrola AUTO');const status=['ok','warn','unknown','na'].includes(r.status)?r.status:'unknown';add(name,status,String(r.detail||'Brak opisu.'),String(r.advice||'Sprawdź zakres pomiaru; wynik nie jest certyfikatem sprawności.'));if(r.measurements)inspect(r.measurements,name);}
    if(!arr(d.rows).length)add(title,'unknown','Brak ukończonych kontroli AUTO.','Powtórz diagnostykę.');
