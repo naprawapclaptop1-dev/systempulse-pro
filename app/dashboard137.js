@@ -11,7 +11,7 @@ const categoryBySchema={
  'systempulse-temperature-snapshot-v1':'thermal','systempulse-monitor-v1':'display','systempulse-display-v1':'display','systempulse-refresh-v1':'display','systempulse-refresh-export-v1':'display',
  'systempulse-keyboard-v1':'input','systempulse-pointer-v1':'input','systempulse-camera-v1':'media','systempulse-microphone-v1':'media','systempulse-audio-v1':'media',
  'systempulse-network-v1':'network','systempulse-internet-v1':'network','systempulse-router-v1':'network','systempulse-speed-v1':'network','systempulse-bluetooth-v1':'network',
- 'systempulse-crash-v1':'windows','systempulse-windows-update-v1':'windows','systempulse-windows-repair-v1':'windows','systempulse-repair-services-v1':'windows','systempulse-processes-v1':'windows',
+ 'systempulse-crash-v1':'windows','systempulse-storage-events-v1':'disk','systempulse-windows-update-v1':'windows','systempulse-windows-repair-v1':'windows','systempulse-repair-services-v1':'windows','systempulse-processes-v1':'windows',
  'systempulse-driver-inventory-v1':'devices','systempulse-usb-v1':'devices'
 };
 const categoryByWorkload={'integer-js-v1':'cpu','typed-array-copy-verify-v1':'ram','webgl2-procedural-v1':'gpu','webgl2-rgba8ui-xor-readback-striped-v2':'gpu','sequential-file-write-through-read-verify-v1':'disk'};

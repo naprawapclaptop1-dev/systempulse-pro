@@ -98,6 +98,13 @@ function assess(run,smartAssess){
    for(const x of arr(d.rows)){const valid=x?.status==='Success'&&counter(x.bytes)&&x.bytes>0&&x.bytes===x.requestedBytes&&finite(x.elapsedMs)&&x.elapsedMs>0;add(x?.direction==='upload'?'Wysyłanie':x?.direction==='download'?'Pobieranie':'Transfer',valid?'measurement':x?.status?'warn':'unknown',valid?format(x.bytes*8/x.elapsedMs/1000)+' Mb/s; host '+String(d.host||'N/D')+'.':'Pomiar niepotwierdzony: '+String(x?.status||'N/D')+'.','Wynik zależy od wybranego hosta i warunków, nie jest pomiarem maksymalnej prędkości urządzenia.');}
    if(!arr(d.rows).length)add(title,'unknown','Brak transferów.','Wykonaj test przy stabilnym połączeniu.');return;
   }
+  if(d.schema==='systempulse-storage-events-v1'){
+   const names={media:'Błąd bloku',controller:'Kontroler',io:'Operacje I/O',retry:'Ponowna próba I/O',removed:'Odłączenie',filesystem:'NTFS',timeout:'Limit czasu / reset'};
+   for(const [k,n] of Object.entries(names)){const c=arr(d.rows).filter(x=>x?.category===k).length;if(c)add(n,'warn','Liczba wpisów: '+c+'; okres '+format(d.days)+' dni.','Zweryfikuj źródło, zabezpiecz dane i sprawdź właściwy nośnik osobno. Numer historyczny może się zmienić.');}
+   const partial=d.complete!==true||d.truncated!==false||arr(d.errors).length!==0;
+   if(!arr(d.rows).length)add(title,partial?'unknown':'measurement','Brak zwróconych wpisów wybranych typów.','Brak zdarzeń nie potwierdza sprawności dysku.');
+   if(partial)add('Zakres odczytu','unknown','Odczyt częściowy lub niedostępny.','Sprawdź zakres i uprawnienia.');return;
+  }
   if(d.schema==='systempulse-crash-v1'){
    const kinds={bsod:'BSOD',whea:'WHEA',power:'Kernel-Power',shutdown:'Nieoczekiwane zamknięcie'};
    for(const [k,n] of Object.entries(kinds)){const count=arr(d.rows).filter(x=>x?.kind===k).length;if(count)add(n,'warn','Wpisy dziennika: '+count+'; okres '+format(d.days)+' dni.','Wpis może dotyczyć tego samego incydentu co inny wpis. Sprawdź dziennik i zrzut; nie przypisuj przyczyny na podstawie pojedynczego kodu.');}
