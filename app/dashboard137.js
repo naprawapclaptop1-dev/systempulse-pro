@@ -7,7 +7,7 @@ const arr=v=>Array.isArray(v)?v:[],obj=v=>v!==null&&typeof v==='object'&&!Array.
 const iso=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v)&&/(Z|[+-]\d{2}:\d{2})$/i.test(v)&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():null;
 const autoMap={temps:'thermal',space:'disk',smart:'disk',drivers:'devices',usb:'devices',network:'network',battery:'power',monitor:'display',audio:'media',bluetooth:'network'};
 const categoryBySchema={
- 'systempulse-gpu-inventory-v1':'gpu','systempulse-native-gpu-v1':'gpu','systempulse-d3d12-copy-v1':'gpu','systempulse-battery-v1':'power','systempulse-fans-v1':'thermal',
+ 'systempulse-cpu-logical-v1':'cpu','systempulse-gpu-inventory-v1':'gpu','systempulse-native-gpu-v1':'gpu','systempulse-d3d12-copy-v1':'gpu','systempulse-battery-v1':'power','systempulse-fans-v1':'thermal',
  'systempulse-temperature-snapshot-v1':'thermal','systempulse-monitor-v1':'display','systempulse-display-v1':'display','systempulse-refresh-v1':'display','systempulse-refresh-export-v1':'display',
  'systempulse-keyboard-v1':'input','systempulse-pointer-v1':'input','systempulse-camera-v1':'media','systempulse-microphone-v1':'media','systempulse-audio-v1':'media',
  'systempulse-network-v1':'network','systempulse-internet-v1':'network','systempulse-router-v1':'network','systempulse-speed-v1':'network','systempulse-bluetooth-v1':'network',

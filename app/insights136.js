@@ -11,6 +11,10 @@ function assess(run,smartAssess){
  const add=(name,status,detail,advice)=>rows.push({name,status,result:statusNames[status],detail,advice});
  function inspect(d,title){
   if(!obj(d)){add(title,'unknown','Brak danych.','Wykonaj odczyt ponownie.');return;}
+  if(d.schema==='systempulse-cpu-logical-v1'){
+   for(const x of arr(d.rows)){const verified=x.state==='measured'&&x.integerChecksum==='8995411A'&&x.floatingChecksum===128117832&&finite(x.integer?.medianMiterPerSec)&&x.integer.medianMiterPerSec>0&&finite(x.floating?.medianMiterPerSec)&&x.floating.medianMiterPerSec>0;add(titleOf(x,'CPU logiczny'),x.state==='checksumMismatch'?'warn':verified?'measurement':'unknown',verified?'INT '+format(x.integer.medianMiterPerSec)+' / FP '+format(x.floating.medianMiterPerSec)+' mln iteracji/s; klasa '+format(x.efficiency)+'.':String(x.reason||'Brak potwierdzonego pomiaru.'),x.state==='checksumMismatch'?'Powtórz test na ustawieniach fabrycznych i sprawdź stabilność CPU oraz RAM. Sama niezgodność nie wskazuje pewnej przyczyny.':'Nie traktuj różnicy prędkości jako dowodu awarii; porównuj w podobnych warunkach.');}
+   if(d.status!=='complete'||!arr(d.rows).length)add('Zakres CPU','unknown','Nie wykonano wszystkich pomiarów lub odczyt częściowy.','Sprawdź ograniczenia Windows, procesy i warunki testu.');return;
+  }
   if(d.schema==='systempulse-gpu-inventory-v1'){
    for(const x of arr(d.rows)){const code=x?.code,status=x?.present!==true?'unknown':Number.isInteger(code)&&code!==0?'warn':'measurement';add(titleOf(x,'GPU PnP'),status,'Obecność: '+(x?.present===true?'potwierdzona':'N/D')+'; kod PnP: '+format(code)+'; sterownik: '+String(x?.driver||'N/D')+'.','Sprawdź identyfikator i sterownik; sam odczyt nie potwierdza pełnej sprawności GPU.');}
    for(const x of arr(d.dxgi)){add(titleOf(x,'GPU DXGI'),'measurement','Adapter '+String(x?.adapterLuid||'N/D')+'; '+(x?.software?'programowy':x?.remote?'zdalny':'udostępniony DirectX')+'.','Adapter DXGI może odpowiadać temu samemu urządzeniu PnP; nie sumuj obu list. Test wybierz osobno.');}
