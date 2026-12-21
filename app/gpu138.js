@@ -8,7 +8,7 @@ function inventory(r){
  return {pnp:r.rows,dxgi:r.dxgi,eligible,present:r.rows.filter(x=>x.present===true).length,unknown:r.rows.filter(x=>x.present!==true).length,partial:![r.setupComplete,r.wmiComplete,r.pnpWmiComplete,r.dxgiComplete].every(v=>v===true)||r.errors.length>0};
 }
 function memory(v){return bytes(v)?(v/1048576).toLocaleString('pl-PL',{maximumFractionDigits:1})+' MiB':'N/D';}
-// FIX159: interpret inventory without guessing physical VRAM or sensor availability.
+// FIX160: interpret inventory without guessing physical VRAM or sensor availability.
 function gpuHealth(r){
  const inv=inventory(r);if(!inv)return null;
  const vendors=[...new Set(inv.eligible.map(x=>String(x.vendorId||'').toUpperCase()).filter(x=>/^[0-9A-F]{4}$/.test(x)))];
