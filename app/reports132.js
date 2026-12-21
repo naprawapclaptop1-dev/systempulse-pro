@@ -63,6 +63,8 @@ function comparisonIndex(data){
  walk(data,'$',[],false);return map;
 }
 function compare(a,b){
+ if(a.name!==b.name)throw Error("Różne testy");
+ if(validDate(a.time)&&validDate(b.time)&&Date.parse(a.time)>Date.parse(b.time))[a,b]=[b,a];
  const x=comparisonIndex(a.data),y=comparisonIndex(b.data);
  const schemaMismatch=(typeof a.data?.schema==='string'||typeof b.data?.schema==='string')&&a.data?.schema!==b.data?.schema;
  const configKeys=['workload','iterationsPerWorker','totalBufferMiB','nominalTextureMiB','side','width','height','renderer','softwareRendering','mib','drive','seconds','threads','cpuLimit','ramLimit','bytes','mode','copyRequested'];
@@ -80,6 +82,15 @@ function compare(a,b){
 }
 const crcTable=Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
 function crc32(b){let c=0xffffffff;for(const x of b)c=crcTable[(c^x)&255]^(c>>>8);return (c^0xffffffff)>>>0;}
+function validateOffice151(b,ext){
+ if(!(b instanceof Uint8Array)||b.length<22)throw Error('Niepoprawny dokument');
+ const v=new DataView(b.buffer,b.byteOffset,b.byteLength), end=b.length-22;
+ if(v.getUint32(end,true)!==0x06054b50)throw Error('Brak końca ZIP');
+ const start=v.getUint32(end+16,true), count=v.getUint16(end+10,true), names=new Set();
+ if(start+v.getUint32(end+12,true)!==end)throw Error('Uszkodzony katalog ZIP');
+ let pos=0;while(pos<start){if(pos+30>start||v.getUint32(pos,true)!==0x04034b50||v.getUint16(pos+8,true)!==0)throw Error('Niepoprawny wpis ZIP');const len=v.getUint16(pos+26,true),extra=v.getUint16(pos+28,true),size=v.getUint32(pos+18,true),data=pos+30+len+extra;const name=new TextDecoder().decode(b.subarray(pos+30,pos+30+len));if(data+size>start||names.has(name)||crc32(b.subarray(data,data+size))!==v.getUint32(pos+14,true))throw Error('Uszkodzony wpis ZIP');names.add(name);pos=data+size;}
+ if(pos!==start||names.size!==count||!names.has('[Content_Types].xml')||!names.has('_rels/.rels')||!names.has(ext==='docx'?'word/document.xml':'xl/workbook.xml'))throw Error('Niekompletny dokument');return true;
+}
 function zip(files){let offset=0,local=[],central=[];for(const [name,content] of Object.entries(files)){const n=enc.encode(name),b=enc.encode(content),crc=crc32(b);const h=new Uint8Array(30),v=new DataView(h.buffer);v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);v.setUint32(14,crc,true);v.setUint32(18,b.length,true);v.setUint32(22,b.length,true);v.setUint16(26,n.length,true);local.push(h,n,b);const ch=new Uint8Array(46),cv=new DataView(ch.buffer);cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x800,true);cv.setUint32(16,crc,true);cv.setUint32(20,b.length,true);cv.setUint32(24,b.length,true);cv.setUint16(28,n.length,true);cv.setUint32(42,offset,true);central.push(ch,n);offset+=h.length+n.length+b.length;}
 const end=new Uint8Array(22),ev=new DataView(end.buffer);ev.setUint32(0,0x06054b50,true);ev.setUint16(8,Object.keys(files).length,true);ev.setUint16(10,Object.keys(files).length,true);ev.setUint32(12,central.reduce((a,b)=>a+b.length,0),true);ev.setUint32(16,offset,true);const parts=[...local,...central,end],out=new Uint8Array(parts.reduce((a,b)=>a+b.length,0));let pos=0;for(const p of parts){out.set(p,pos);pos+=p.length;}return out;}
 const declaration='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',ct='http://schemas.openxmlformats.org/package/2006/content-types',rels='http://schemas.openxmlformats.org/package/2006/relationships',office='http://schemas.openxmlformats.org/officeDocument/2006/relationships',word='http://schemas.openxmlformats.org/wordprocessingml/2006/main',sheet='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -183,14 +194,14 @@ function createHistoryStore(items,{storage,send,onChange=()=>{},schedule=(f,ms)=
  function retry(){if(phase==='ready'&&dirty&&!flight){flush();notify();}}
  return {start,changed,receive,retry,status,canEdit:()=>phase!=='loading',canRetry:()=>phase==='ready'&&dirty&&!flight,hasUnsaved:()=>!!flight||dirty||phase==='loading'&&items.length>0||phase==='browser'&&!!error};
 }
-if(typeof module!=='undefined')module.exports={flatten,rowsFor,sections,compare,docx,xlsx,crc32,validDate,measurementDate,filterRuns,selectSection,validRun,readLocal,buildImports,createHistoryStore,archive};
+if(typeof module!=='undefined')module.exports={validateOffice151,flatten,rowsFor,sections,compare,docx,xlsx,crc32,validDate,measurementDate,filterRuns,selectSection,validRun,readLocal,buildImports,createHistoryStore,archive};
 if(!root?.document)return;
 const doc=root.document,bar=doc.getElementById('sp-tools071'),bridge135=root.chrome?.webview;let captureOnly=false,current=null,busy=false;
 let storage135;try{storage135=root.localStorage;}catch{storage135={getItem(){return null},setItem(){throw Error('Brak pamięci lokalnej')},removeItem(){}};}
 const history=readLocal(storage135),makeId=()=>root.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),now=()=>new Date().toISOString();
 const store135=createHistoryStore(history,{storage:storage135,send:bridge135?message=>bridge135.postMessage(message):null,onChange:()=>{if(center.open)refresh();}});
 function remember(name,data,force=false,originalTime=null,imported=false){if(data==null)return null;const normalized=normalizeRunName(name),value=copy(data),signature=JSON.stringify(value),last=[...history].reverse().find(x=>x.name===normalized);if(!force&&last&&JSON.stringify(last.data)===signature)return last;const r={id:makeId(),name:normalized,time:measurementDate(value,originalTime)||(imported?null:now()),recordedAt:now(),data:value};history.push(r);store135.changed([r]);return r;}
-function download(name,ext,bytes,mime){const u=URL.createObjectURL(new Blob([bytes],{type:mime}));const a=doc.createElement('a');a.href=u;a.download='SystemPulse-'+name.replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,95)+'-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+ext;doc.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),15000);}
+function download(name,ext,bytes,mime){if(ext==='docx'||ext==='xlsx')validateOffice151(bytes,ext);if(ext==='json')JSON.parse(bytes);const u=URL.createObjectURL(new Blob([bytes],{type:mime}));const a=doc.createElement('a');a.href=u;a.download='SystemPulse-'+name.replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,95)+'-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+ext;doc.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),15000);}
 const panel=doc.createElement('dialog');panel.className='sp-bench076 sp-report132';panel.innerHTML='<h2 data-title>Wyniki diagnostyki</h2><p data-info role="status"></p><div class="sp-smart-actions"><button data-format="pdf">PDF</button><button data-format="docx">Word (.docx)</button><button data-format="xlsx">Excel (.xlsx)</button><button data-format="json">JSON</button><button data-close>Zamknij</button></div><label>Zakres eksportu <select data-section><option value="">Cały raport</option></select></label><div class="sp-smart-table" data-preview></div>';doc.body.append(panel);const q=s=>panel.querySelector(s);
 const print=doc.createElement('article');print.id='sp-print132';print.hidden=true;panel.append(print);
 function makeTable(rows){const t=doc.createElement('table');const head=doc.createElement('thead'),body=doc.createElement('tbody');rows.forEach((r,i)=>{const tr=doc.createElement('tr');r.forEach(v=>{const td=doc.createElement(i===0?'th':'td');td.textContent=show(v);tr.append(td);});(i===0?head:body).append(tr);});t.append(head,body);return t;}
