@@ -88,3 +88,45 @@ body.sp-layout071 dialog.sp-display-stage096{position:fixed;inset:0;margin:0;pad
 .sp-report132 canvas[data-chart136]{display:block;width:100%;height:auto;max-width:900px;margin:12px auto;border:1px solid #536e83;border-radius:8px}.sp-report132 [data-warnings136]{max-height:180px;overflow:auto}.sp-report132 [data-points136]{max-height:300px;overflow:auto}
 
 .sp-dash-controls137{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}.sp-dash-stats137{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin:12px 0}.sp-dash-stats137>div{border:1px solid #536e83;border-radius:8px;padding:12px;background:#10273a;display:grid;gap:4px;overflow-wrap:anywhere}.sp-dash-stats137 strong{font-size:24px;color:#d9e8f4}.sp-dash-stats137 span{font-size:13px}.sp-dash-stats137 [data-status=warn]{border-color:#e4a449}.sp-dash-stats137 [data-status=unknown]{border-color:#8399b3}.sp-dash-stats137 [data-status=ok]{border-color:#56ac94}.sp-dash-observations137{max-height:420px;overflow:auto}.sp-dash-observations137 table{min-width:650px}.sp-dash-observations137 th:nth-child(1){width:23%}.sp-dash-observations137 th:nth-child(2){width:14%}.sp-dash-observations137 th:nth-child(3){width:15%}
+
+/* Adaptive viewport FIX146 */
+.workspace{padding:clamp(8px,2vw,32px)!important;min-width:0}
+.topbar-nav{min-width:0;flex:1 1 auto}
+@media(max-width:900px){.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{height:auto;min-height:48px;flex-wrap:wrap;padding:6px 10px}.topbar-nav{flex-basis:100%;order:3}.topbar-actions{flex-wrap:wrap;max-width:100%}}
+@media(max-width:600px){.grid-3,.grid-4,.grid-5,.grid-2,.grid-split,.grid-split-wide{grid-template-columns:minmax(0,1fr)}.panel{padding:10px}.section-title{font-size:20px}}
+@media(max-height:500px){#sp-tools071{max-height:28vh}.workspace{padding-top:8px!important}}
+
+/* FIX150 — screen only: the diagnostic report print layout and pixel tests are separate. */
+@media screen {
+ body.sp-layout071 {width:100%;min-width:0}
+ #sp-tools071 {display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:4px;padding:5px 8px;max-height:min(38vh,208px);max-height:min(38dvh,208px);overflow-y:auto;overflow-x:hidden;}
+ .sp-toolbar-head150 {display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;flex:0 0 auto;}
+ #sp-tools071 .sp-scale072 {margin:0;justify-content:flex-start;flex:0 1 auto;min-width:0;}
+ .sp-effective150 {font-size:11px;white-space:nowrap;color:var(--text-secondary,#94a3b8)}
+ .sp-search150 {display:flex;align-items:center;gap:5px;flex:1 1 270px;min-width:0;max-width:100%;font-size:12px}
+ .sp-search150 input {flex:1 1 90px;min-width:0;max-width:100%;padding:6px 8px;background:var(--bg-surface-elevated,#172536);color:var(--text-primary,#fff);border:1px solid #718096;border-radius:6px}
+ .sp-search150 button {flex:none;padding:6px 8px;border:1px solid #536e83;border-radius:6px;color:var(--text-primary,#fff);background:var(--bg-surface-elevated,#12334a)}
+ .sp-search150 [role=status] {white-space:nowrap;font-size:11px}
+ .sp-tool-list150 {display:flex;align-content:flex-start;align-items:flex-start;flex-wrap:wrap;gap:5px;flex:1 1 auto;min-height:36px;min-width:0;width:100%;overflow:auto;scrollbar-width:thin;padding:2px;box-sizing:border-box}
+ #sp-tools071 .sp-tool-list150 button[data-sp-tool] {flex:0 0 auto;max-width:100%;white-space:normal;}
+ body.sp-layout071 #root {min-width:0;width:100%;min-height:0;overflow:auto}
+ body.sp-layout071 .workspace {min-width:0;max-width:100%;padding:clamp(6px,1.8vw,32px)!important}
+ body.sp-layout071 .topbar {min-width:0;max-width:100%;box-sizing:border-box;height:auto;min-height:48px;flex-wrap:wrap}
+ body.sp-layout071 .topbar-nav {max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin}
+ body.sp-layout071 .topbar-actions {max-width:100%;min-width:0;flex-wrap:wrap}
+ body.sp-layout071 .grid-2,body.sp-layout071 .grid-3,body.sp-layout071 .grid-4,body.sp-layout071 .grid-5 {grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+ body.sp-layout071 .panel {min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box}
+ body.sp-layout071 :is(.pattern-grid,.drive-selector-grid,.hw-12-grid,.fan-pwm-channel-grid,.fan-resonance-zones-grid,.fan-fft-harmonics-grid,.fan-bearing-history-grid,.fan-bearing-alert-kpi-grid,.sp-games-chart-grid,.sp-suitability-grid,.sp-optimizer-controls,.sp-scheme-grid,.sp-five-cat-grid,.sp-ranking-kpi-grid) {grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));min-width:0}
+ body.sp-layout071 dialog:not(.sp-display-stage096) {box-sizing:border-box;min-width:0;max-width:calc(100vw - 12px)!important;max-height:calc(100vh - 12px)!important;max-height:calc(100dvh - 12px)!important;overflow:auto!important;overflow-wrap:anywhere}
+ body.sp-layout071 dialog:not(.sp-display-stage096) :is(select,input,textarea,fieldset) {max-width:100%;min-width:0;box-sizing:border-box}
+ body.sp-layout071 dialog:not(.sp-display-stage096) button {white-space:normal;overflow-wrap:anywhere;max-width:100%}
+ body.sp-layout071 :is(.sp-smart-table,.sp-ranking-table-wrap,.sp-dash-observations137,.kbd-rows) {max-width:100%;min-width:0;overflow:auto}
+ @media(max-width:1100px),(max-height:650px){
+  #sp-tools071 .sp-tool-list150 {flex-wrap:nowrap;min-height:42px;overflow-x:auto;overflow-y:hidden;align-items:center}
+  #sp-tools071 .sp-tool-list150 button[data-sp-tool] {white-space:nowrap;max-width:none;flex:none;}
+  body.sp-layout071 .topbar-nav{flex-basis:100%}
+  body.sp-layout071 .grid-split,body.sp-layout071 .grid-split-wide{grid-template-columns:minmax(0,1fr)}
+ }
+ @media(max-width:540px){.sp-toolbar-head150{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.sp-toolbar-head150 .sp-scale072{flex:none;flex-wrap:nowrap;max-width:none}.sp-search150{flex:0 0 270px}.sp-search150 label{display:none}.sp-search150 input{min-width:85px}.sp-effective150{display:none}.sp-tool-list150{min-height:40px}}
+ @media(max-height:500px){#sp-tools071{max-height:44vh;max-height:44dvh}.sp-toolbar-head150{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.sp-toolbar-head150 .sp-scale072{flex:none;flex-wrap:nowrap;max-width:none}.sp-search150{flex:0 0 260px}.sp-effective150{display:none}body.sp-layout071 .topbar{position:relative}}
+}
