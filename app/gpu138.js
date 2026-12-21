@@ -8,6 +8,12 @@ function inventory(r){
  return {pnp:r.rows,dxgi:r.dxgi,eligible,present:r.rows.filter(x=>x.present===true).length,unknown:r.rows.filter(x=>x.present!==true).length,partial:![r.setupComplete,r.wmiComplete,r.pnpWmiComplete,r.dxgiComplete].every(v=>v===true)||r.errors.length>0};
 }
 function memory(v){return bytes(v)?(v/1048576).toLocaleString('pl-PL',{maximumFractionDigits:1})+' MiB':'N/D';}
+// FIX155: interpret inventory without guessing physical VRAM or sensor availability.
+function gpuHealth(r){
+ const inv=inventory(r);if(!inv)return null;
+ const vendors=[...new Set(inv.eligible.map(x=>String(x.vendorId||'').toUpperCase()).filter(x=>/^[0-9A-F]{4}$/.test(x)))];
+ return {multipleAdapters:inv.eligible.length>1,vendors,partial:inv.partial,devices:inv.pnp.map(x=>({name:x.name,id:x.id,status:x.present!==true?'unknown':!Number.isInteger(x.code)?'unknown':x.code===0?'ok':x.code===22?'disabled':x.code===28?'driver-missing':'pnp-error',code:Number.isInteger(x.code)?x.code:null})),adapters:inv.eligible.map(x=>({name:x.name,luid:x.adapterLuid,dedicatedBytes:bytes(x.dedicatedBytes)?x.dedicatedBytes:null,sharedBytes:bytes(x.sharedBytes)?x.sharedBytes:null}))};
+}
 function resultFor(r,luid,kind){
  if(!r||!validLuid(luid)||!validLuid(r.adapterLuid)||r.adapterLuid.toUpperCase()!==luid.toUpperCase())return null;
  if(kind==='d3d12'){
@@ -18,12 +24,12 @@ function resultFor(r,luid,kind){
  const completed=kind==='copy'&&r.complete===true&&r.copyMs.length===5&&r.copyMs.every(x=>Number.isFinite(x)&&x>0)&&Number.isSafeInteger(r.errors)&&r.errors>=0;
  return {complete:completed,errors:completed?r.errors:null,median:completed?[...r.copyMs].sort((a,b)=>a-b)[2]:null};
 }
-if(typeof module!=='undefined')module.exports={inventory,memory,validLuid,resultFor};
+if(typeof module!=='undefined')module.exports={inventory,memory,validLuid,resultFor,gpuHealth};
 if(!root?.chrome?.webview)return;
 const bridge=root.chrome.webview,bar=document.getElementById('sp-tools071');if(!bar)return;
 const btn=document.createElement('button');btn.type='button';btn.dataset.spTool='true';btn.dataset.spToolId='gpu-inventory138';btn.textContent='Wszystkie karty GPU';bar.append(btn);
 const d=document.createElement('dialog');d.className='sp-bench076 sp-report132';
-d.innerHTML='<h2>Wszystkie karty graficzne — sprzęt i DirectX</h2><p>SetupAPI wykrywa obecne kontrolery grafiki, również wyłączone lub bez pełnego sterownika. WMI uzupełnia dane. DXGI wymienia adaptery udostępnione DirectX. List nie należy sumować: mogą przedstawiać ten sam sprzęt. Brak czujnika lub sterownika oznacza N/D, nie brak karty.</p><div class="sp-smart-actions"><button data-scan138>Wykryj / odśwież wszystkie GPU</button><button data-export138 disabled>Raport kart GPU</button><button data-close138>Zamknij</button></div><p data-info138 role="status">Gotowy.</p><h3>Urządzenia Windows (PnP)</h3><div class="sp-smart-table" data-pnp138></div><h3>Adaptery DirectX (DXGI)</h3><div class="sp-smart-table" data-dxgi138></div><label>Wybierz konkretną kartę do testu <select data-adapter138></select></label><div class="sp-smart-actions"><button data-probe138 disabled>Sprawdź API wybranej karty</button><button data-copy138 disabled>Test kopii D3D11</button><button data-d3d12138 disabled>Test kopii D3D12</button><button data-export-test138 disabled>Raport ostatniego testu</button></div><p data-testinfo138 role="status"></p><div class="sp-smart-table" data-result138></div><details><summary>Źródła i błędy odczytu</summary><div data-errors138></div></details>';
+d.innerHTML='<h2>Wszystkie karty graficzne — sprzęt i DirectX</h2><p>SetupAPI wykrywa obecne kontrolery grafiki, również wyłączone lub bez pełnego sterownika. WMI uzupełnia dane. DXGI wymienia adaptery udostępnione DirectX. List nie należy sumować: mogą przedstawiać ten sam sprzęt. Brak czujnika lub sterownika oznacza N/D, nie brak karty.</p><div class="sp-smart-actions"><button data-scan138>Wykryj / odśwież wszystkie GPU</button><button data-export138 disabled>Raport kart GPU</button><button data-close138>Zamknij</button></div><p data-info138 role="status">Gotowy.</p><h3>Ocena dostępności GPU</h3><div class="sp-smart-table" data-health155></div><p>Pamięć DXGI to deklarowana pojemność, nie wynik pełnego testu VRAM. Wiele adapterów nie potwierdza automatycznie trybu hybrydowego.</p><h3>Urządzenia Windows (PnP)</h3><div class="sp-smart-table" data-pnp138></div><h3>Adaptery DirectX (DXGI)</h3><div class="sp-smart-table" data-dxgi138></div><label>Wybierz konkretną kartę do testu <select data-adapter138></select></label><div class="sp-smart-actions"><button data-probe138 disabled>Sprawdź API wybranej karty</button><button data-copy138 disabled>Test kopii D3D11</button><button data-d3d12138 disabled>Test kopii D3D12</button><button data-export-test138 disabled>Raport ostatniego testu</button></div><p data-testinfo138 role="status"></p><div class="sp-smart-table" data-result138></div><details><summary>Źródła i błędy odczytu</summary><div data-errors138></div></details>';
 document.body.append(d);
 const q=s=>d.querySelector(s),say=(s,v)=>q(s).textContent=text(v);
 let report=null,last=null,pending=null;
@@ -31,6 +37,8 @@ function table(el,rows){el.replaceChildren();if(rows.length<=1){const p=document
 function controls(){const selected=validLuid(q('[data-adapter138]').value);q('[data-scan138]').disabled=!!pending;q('[data-adapter138]').disabled=!!pending||!selected;for(const k of ['probe','copy','d3d12'])q('[data-'+k+'138]').disabled=!!pending||!selected;q('[data-export138]').disabled=!!pending||!report;q('[data-export-test138]').disabled=!!pending||!last;}
 function show(r){
  const s=inventory(r);if(!s)throw Error('Nieprawidłowy raport GPU.');
+ const health=gpuHealth(r);
+ table(q('[data-health155]'),[['Urządzenie','Ocena PnP','Kod'],...health.devices.map(x=>[x.name,({unknown:'N/D',ok:'Brak kodu błędu PnP',disabled:'Wyłączone', 'driver-missing':'Brak sterownika','pnp-error':'Błąd PnP'})[x.status],x.code])]);
  const old=q('[data-adapter138]').value;report=r;
  say('[data-info138]','PnP: '+s.pnp.length+' (potwierdzona obecność: '+s.present+', pozostałe: '+s.unknown+') • DXGI: '+s.dxgi.length+' • dostępne do wyboru: '+s.eligible.length+(s.partial?' • odczyt częściowy; sprawdź źródła.':' • źródła odpowiedziały.'));
  table(q('[data-pnp138]'),[['Nazwa / producent','Identyfikator i status','Sterownik / źródła','VRAM dedykowany'],...s.pnp.map(x=>[x.name+' / '+text(x.vendor),x.id+' | '+(x.present===true?'obecna':'obecność N/D')+' | '+text(x.status)+(Number.isInteger(x.code)?' | kod '+x.code:''),text(x.driver)+' | '+arr(x.sources).join(', '),memory(x.dedicatedBytes)])]);
