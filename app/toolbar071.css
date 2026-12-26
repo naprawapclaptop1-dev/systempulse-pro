@@ -130,3 +130,13 @@ body.sp-layout071 dialog.sp-display-stage096{position:fixed;inset:0;margin:0;pad
  @media(max-width:540px){.sp-toolbar-head150{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.sp-toolbar-head150 .sp-scale072{flex:none;flex-wrap:nowrap;max-width:none}.sp-search150{flex:0 0 270px}.sp-search150 label{display:none}.sp-search150 input{min-width:85px}.sp-effective150{display:none}.sp-tool-list150{min-height:40px}}
  @media(max-height:500px){#sp-tools071{max-height:44vh;max-height:44dvh}.sp-toolbar-head150{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.sp-toolbar-head150 .sp-scale072{flex:none;flex-wrap:nowrap;max-width:none}.sp-search150{flex:0 0 260px}.sp-effective150{display:none}body.sp-layout071 .topbar{position:relative}}
 }
+.sp-gpu-baseline163{margin-top:14px;padding-top:12px;border-top:1px solid #334155}
+.sp-gpu-baseline163 h3{margin:0 0 6px;font-size:1.04rem}
+.sp-gpu-baseline163 pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24vh;overflow:auto}
+.sp-gpu-chart164{margin-top:14px;padding-top:12px;border-top:1px solid #334155}
+.sp-gpu-chart164[hidden]{display:none}
+.sp-gpu-chart164 h3{margin:0 0 6px;font-size:1.04rem}
+.sp-gpu-bars164{display:flex;align-items:flex-end;gap:2px;height:104px;box-sizing:border-box;padding:4px 2px;background:#0a1220;border-bottom:1px solid #72879b;border-radius:4px;overflow:hidden}
+.sp-gpu-bar164{display:block;flex:1;min-width:0;background:#58b7e9;border-radius:2px 2px 0 0}
+.sp-gpu-bar164.slow{background:#ffad59}
+.sp-gpu-bar164.round{margin-left:5px}
