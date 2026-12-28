@@ -140,3 +140,12 @@ body.sp-layout071 dialog.sp-display-stage096{position:fixed;inset:0;margin:0;pad
 .sp-gpu-bar164{display:block;flex:1;min-width:0;background:#58b7e9;border-radius:2px 2px 0 0}
 .sp-gpu-bar164.slow{background:#ffad59}
 .sp-gpu-bar164.round{margin-left:5px}
+
+/* FIX169 – katalog dodatków dopasowany do rozmiaru okna */
+.sp-addons169{width:min(1100px,94vw);max-height:90vh;overflow:auto;box-sizing:border-box}
+.sp-addons-filters169{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sp-addons-filters169 input,.sp-addons-filters169 select{min-width:0;max-width:100%;padding:8px}
+.sp-addons-grid169{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+.sp-addons-grid169 article{min-width:0;border:1px solid #38516c;border-radius:10px;padding:12px;display:flex;flex-direction:column;align-items:flex-start;overflow-wrap:anywhere}
+.sp-addons-grid169 article h3{margin:4px 0}.sp-addons-grid169 article p{margin:5px 0}.sp-addons-grid169 article button{margin-top:auto;max-width:100%}
+.sp-addons-state169[data-state=present]{color:#6ee7b7}.sp-addons-state169[data-state=missing],.sp-addons-state169[data-state=disabled]{color:#fbbf24}
