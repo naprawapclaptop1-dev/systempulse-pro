@@ -99,6 +99,51 @@ const relationships=items=>declaration+`<Relationships xmlns="${rels}">${items.m
 const para=(v,bold=false)=>`<w:p><w:r>${bold?'<w:rPr><w:b/></w:rPr>':''}<w:t xml:space="preserve">${xml(show(v))}</w:t></w:r></w:p>`;
 function docx(title,data){const tables=sections(data).map(section=>{const rows=section.rows;const table=rows.map((r,i)=>`<w:tr>${i===0?'<w:trPr><w:tblHeader/></w:trPr>':''}${r.map(v=>`<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>${para(v,i===0)}</w:tc>`).join('')}</w:tr>`).join('');return para(section.title,true)+`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="single" w:sz="4" w:color="B9C9D5"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${rows[0].map(()=>'<w:gridCol w:w="'+Math.floor(10400/rows[0].length)+'"/>').join('')}</w:tblGrid>${table}</w:tbl>${para('')}`;}).join('');return zip({'[Content_Types].xml':types([['word/document.xml','application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml']]),'_rels/.rels':relationships([['rId1','officeDocument','word/document.xml']]),'word/document.xml':declaration+`<w:document xmlns:w="${word}"><w:body>${para('SystemPulse Pro — '+title,true)}${para('Raport lokalny. Brak danych nie oznacza sprawności. '+new Date().toISOString())}${tables}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr></w:body></w:document>`});}
 function xlsx(title,data){const batches=data?.schema==='systempulse-results-v1'?data.results.map((r,i)=>({name:(i+1)+' '+r.name,title:r.name+' | '+(r.time||'Data pomiaru nieznana'),data:r.data})):[{name:'Wyniki',title,data}];if(!batches.length)batches.push({name:'Wyniki',title,data:{}});const overrides=[['xl/workbook.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml']],links=[],names=[],files={};for(const [index,batch] of batches.entries()){const id=index+1,sheetName=batch.name.replace(/[\\/?:*\[\]]/g,'-').slice(0,31)||'Wyniki '+id;names.push(`<sheet name="${xml(sheetName)}" sheetId="${id}" r:id="rId${id}"/>`);const path=`xl/worksheets/sheet${id}.xml`;overrides.push([path,'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml']);links.push(['rId'+id,'worksheet',`worksheets/sheet${id}.xml`]);const all=[['SystemPulse Pro',batch.title],['Wygenerowano UTC',new Date().toISOString()],...sections(batch.data).flatMap(sec=>[[sec.title],...sec.rows,[]])];const rows=[];for(const row of all){if(!row.length){rows.push([]);continue;}const parts=row.map(v=>{if(typeof v!=='string'||v.length<=15000)return [v];return v.match(/[\s\S]{1,15000}/gu)||[''];});const count=Math.max(...parts.map(p=>p.length));for(let i=0;i<count;i++)rows.push(parts.map((p,j)=>p[i]??(j===0&&i>0?'(ciąg dalszy)':'')));}if(rows.length>1048576)throw Error('Raport przekracza limit wierszy Excela. Eksportuj poszczególne testy.');const cells=rows.map((r,i)=>`<row r="${i+1}">${r.map((v,j)=>{const a=String.fromCharCode(65+j)+(i+1);return typeof v==='number'&&Number.isFinite(v)?`<c r="${a}"><v>${v}</v></c>`:`<c r="${a}" t="inlineStr"><is><t xml:space="preserve">${xml(show(v))}</t></is></c>`;}).join('')}</row>`).join('');files[path]=declaration+`<worksheet xmlns="${sheet}"><sheetViews><sheetView workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="65" customWidth="1"/><col min="2" max="5" width="48" customWidth="1"/></cols><sheetData>${cells}</sheetData></worksheet>`;}return zip({'[Content_Types].xml':types(overrides),'_rels/.rels':relationships([['rId1','officeDocument','xl/workbook.xml']]),'xl/workbook.xml':declaration+`<workbook xmlns="${sheet}" xmlns:r="${office}"><sheets>${names.join('')}</sheets></workbook>`,'xl/_rels/workbook.xml.rels':relationships(links),...files});}
+// Dedicated Excel portal: genuine OOXML tables, index and separate full test sheets.
+const excelPortalLimit170=100;
+function resolveExcelRuns170(items,ids){
+ if(!Array.isArray(ids)||!ids.length||ids.length>excelPortalLimit170||new Set(ids).size!==ids.length)throw Error('Wybierz od 1 do 100 różnych przebiegów.');
+ const byId=new Map(items.map(r=>[r.id,r]));
+ const selected=ids.map(id=>byId.get(id));
+ if(selected.some(r=>!r||!validRun(r)))throw Error('Wynik zniknął z historii. Odśwież listę.');
+ return selected;
+}
+function excelWorkbook170(batches){
+ if(!batches.length||batches.length>excelPortalLimit170+1)throw Error('Niepoprawna liczba arkuszy.');
+ const overrides=[['xl/workbook.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml'],['xl/styles.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml']],links=[],names=[],files={};let characters=0;
+ for(const [index,batch] of batches.entries()){
+  const id=index+1,sheetName=batch.name.replace(/[\\/?:*\[\]]/g,'-').replace(/'/g,'-').slice(0,31)||'Arkusz '+id;
+  names.push(`<sheet name="${xml(sheetName)}" sheetId="${id}" r:id="rId${id}"/>`);
+  const path=`xl/worksheets/sheet${id}.xml`;overrides.push([path,'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml']);links.push(['rId'+id,'worksheet',`worksheets/sheet${id}.xml`]);
+  const rows=[];let width=1;
+  for(const row of batch.rows){
+   const parts=row.map(v=>typeof v==='string'&&v.length>15000?v.match(/[\s\S]{1,15000}/gu):[v]);
+   const count=parts.length?Math.max(...parts.map(p=>p.length)):1;width=Math.max(width,row.length);
+   for(let i=0;i<count;i++)rows.push(parts.map((part,j)=>part[i]??(j===0&&i>0?'(ciąg dalszy)':'')));
+   if(rows.length>1048576||width>26)throw Error('Przekroczono limit arkusza. Zmniejsz zakres.');
+  }
+  const ref='A1:'+String.fromCharCode(64+width)+Math.max(1,rows.length);
+  const cells=rows.map((r,i)=>{
+   const line=`<row r="${i+1}">${r.map((v,j)=>{const a=String.fromCharCode(65+j)+(i+1),style=i===0?' s="1"':'';return typeof v==='number'&&Number.isFinite(v)?`<c r="${a}"${style}><v>${v}</v></c>`:`<c r="${a}"${style} t="inlineStr"><is><t xml:space="preserve">${xml(show(v))}</t></is></c>`;}).join('')}</row>`;
+   characters+=line.length;if(characters>32*1024*1024)throw Error('Skoroszyt przekracza limit rozmiaru. Eksportuj mniejsze partie.');return line;
+  }).join('');
+  files[path]=declaration+`<worksheet xmlns="${sheet}"><dimension ref="${ref}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${Array.from({length:width},(_,j)=>`<col min="${j+1}" max="${j+1}" width="${batch.widths?.[j]||40}" customWidth="1"/>`).join('')}</cols><sheetData>${cells}</sheetData>${batch.filter?`<autoFilter ref="${ref}"/>`:''}</worksheet>`;
+ }
+ links.push(['rIdStyles','styles','styles.xml']);
+ files['xl/styles.xml']=declaration+`<styleSheet xmlns="${sheet}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF176B58"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+ return zip({'[Content_Types].xml':types(overrides),'_rels/.rels':relationships([['rId1','officeDocument','xl/workbook.xml']]),'xl/workbook.xml':declaration+`<workbook xmlns="${sheet}" xmlns:r="${office}"><sheets>${names.join('')}</sheets></workbook>`,'xl/_rels/workbook.xml.rels':relationships(links),...files});
+}
+function excelRuns170(items,ids){
+ const chosen=resolveExcelRuns170(items,ids);
+ const sheetNames=chosen.map((r,i)=>(i+1)+' '+r.name.replace(/[\\/?:*\[\]']/g,'-').slice(0,26));
+ const batches=[{name:'Indeks',filter:true,widths:[12,44,28,30,44],rows:[['Nr','Test','Data pomiaru UTC','Format raportu','Arkusz'],...chosen.map((r,i)=>[i+1,r.name,validDate(r.time)||'Data nieznana',r.data?.schema||'Brak oznaczenia',sheetNames[i]])]}];
+ chosen.forEach((r,i)=>batches.push({name:sheetNames[i],widths:[48,65,48,48,48],rows:[['Sekcja / parametr','Wartość / szczegóły'],['Test',r.name],['Data pomiaru UTC',validDate(r.time)||'Data nieznana'],...sections(r.data).flatMap(sec=>[[sec.title],...sec.rows,[]])]}));
+ return excelWorkbook170(batches);
+}
+function excelCatalog170(rows){
+ if(!Array.isArray(rows)||!rows.length||rows.length>100)throw Error('Brak dodatków do eksportu.');
+ return excelWorkbook170([{name:'Dodatki',filter:true,widths:[28,22,32,70,26,15,12],rows:[['Id','Kategoria','Nazwa','Opis','Dostępność przycisku','Ulubiony','Pozycja ostatnich'],...rows.map(r=>[r.id,r.group,r.name,r.description,r.status,r.favorite?'Tak':'Nie',r.recent??''])]}]);
+}
 // Preserve measurement dates rather than using the export/import time.
 function validDate(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)||!/(Z|[+-]\d{2}:\d{2})$/i.test(v))return null;const t=Date.parse(v);return Number.isFinite(t)?new Date(t).toISOString():null;}
 function measurementDate(data,original){return validDate(original)||['measurementTime','ended','endedUtc','finishedUtc','timestamp','capturedUtc','collectedAt','finishedAt','generatedAt','started','startedUtc'].map(k=>validDate(data?.[k])).find(Boolean)||null;}
@@ -194,7 +239,7 @@ function createHistoryStore(items,{storage,send,onChange=()=>{},schedule=(f,ms)=
  function retry(){if(phase==='ready'&&dirty&&!flight){flush();notify();}}
  return {start,changed,receive,retry,status,canEdit:()=>phase!=='loading',canRetry:()=>phase==='ready'&&dirty&&!flight,hasUnsaved:()=>!!flight||dirty||phase==='loading'&&items.length>0||phase==='browser'&&!!error};
 }
-if(typeof module!=='undefined')module.exports={validateOffice151,flatten,rowsFor,sections,compare,docx,xlsx,crc32,validDate,measurementDate,filterRuns,selectSection,validRun,readLocal,buildImports,createHistoryStore,archive};
+if(typeof module!=='undefined')module.exports={validateOffice151,flatten,rowsFor,sections,compare,docx,xlsx,crc32,validDate,measurementDate,filterRuns,selectSection,validRun,readLocal,buildImports,createHistoryStore,archive,excelRuns170,excelCatalog170,resolveExcelRuns170,excelPortalLimit170};
 if(!root?.document)return;
 const doc=root.document,bar=doc.getElementById('sp-tools071'),bridge135=root.chrome?.webview;let captureOnly=false,current=null,busy=false;
 let storage135;try{storage135=root.localStorage;}catch{storage135={getItem(){return null},setItem(){throw Error('Brak pamięci lokalnej')},removeItem(){}};}
@@ -312,6 +357,10 @@ c('[data-close]').onclick=()=>center.close();
 const button=doc.createElement('button');button.type='button';button.dataset.spTool='true';button.dataset.spToolId='service115';button.textContent='Panel serwisowy / Wyniki';if(bar){bar.append(button);button.onclick=()=>{refresh();if(!center.open)center.showModal();};if(!root.chrome?.webview){bar.hidden=false;}}
 // Existing test exporters are pure result builders. Capture on completion, never trigger a test.
 function capture(fn){const old=captureOnly;captureOnly=true;try{fn();}finally{captureOnly=old;}}
-root.spReports132={offer,remember,capture,open:()=>button.click(),hasUnsavedHistory:()=>store135.hasUnsaved()};
+root.spReports132={offer,remember,capture,open:()=>button.click(),hasUnsavedHistory:()=>store135.hasUnsaved(),
+ excelIndex:()=>({ready:store135.canEdit(),status:store135.status(),runs:history.map(r=>({id:r.id,name:r.name,time:validDate(r.time),schema:typeof r.data?.schema==='string'?r.data.schema:null}))}),
+ excelExportRuns:ids=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');const bytes=excelRuns170(history,ids);download('Portal-Excel-wyniki','xlsx',bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');},
+ excelExportCatalog:rows=>download('Portal-Excel-dodatki','xlsx',excelCatalog170(rows),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+};
 bridge135?.addEventListener('message',e=>store135.receive(e.data));store135.start();
 })(typeof window==='undefined'?null:window);

@@ -51,7 +51,18 @@ const catalog=Object.freeze([
 function norm(s){return String(s??'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');}
 function moduleState(id,buttons){const found=buttons.filter(b=>b.dataset.spToolId===id);return found.length!==1?'missing':found[0].disabled?'disabled':'present';}
 function filterCatalog(query,group='all',state='all',buttons=[]){return catalog.filter(x=>(group==='all'||group===x.group)&&(state==='all'||state===moduleState(x.id,buttons))&&norm([x.id,x.group,x.name,x.description].join(' ')).includes(norm(query).trim()));}
-if(typeof module!=='undefined')module.exports={catalog,moduleState,filterCatalog};
+const prefKey170='sp-addons-preferences170';
+const catalogIds=new Set(catalog.map(x=>x.id));
+function preferences170(raw){
+ const valid=x=>Array.isArray(x)?[...new Set(x.filter(id=>catalogIds.has(id)))]:[];
+ try{const p=typeof raw==='string'?JSON.parse(raw):raw;return {favorites:valid(p?.favorites),recent:valid(p?.recent).slice(0,12)};}catch{return {favorites:[],recent:[]};}
+}
+function toggleFavorite170(p,id){const x=preferences170(p);if(!catalogIds.has(id))return x;return {...x,favorites:x.favorites.includes(id)?x.favorites.filter(v=>v!==id):[...x.favorites,id]};}
+function rememberRecent170(p,id){const x=preferences170(p);return catalogIds.has(id)?{...x,recent:[id,...x.recent.filter(v=>v!==id)].slice(0,12)}:x;}
+function visibleCatalog170(rows,mode,p){const x=preferences170(p);if(mode==='favorite')return rows.filter(r=>x.favorites.includes(r.id));if(mode==='recent')return x.recent.map(id=>rows.find(r=>r.id===id)).filter(Boolean);return rows;}
+function exportCatalog170(rows,buttons,p){return rows.map(r=>({...r,status:({'present':'Przycisk dostępny','disabled':'Niedostępny','missing':'Brak lub duplikat'})[moduleState(r.id,buttons)],favorite:p.favorites.includes(r.id),recent:p.recent.includes(r.id)?p.recent.indexOf(r.id)+1:null}));}
+function filterExcel170(rows,query='',from='',to=''){const q=norm(query).trim().split(/\s+/).filter(Boolean);return rows.filter(r=>q.every(t=>norm(r.name+' '+(r.schema||'')).includes(t))&&(!from||(r.time&&r.time.slice(0,10)>=from))&&(!to||(r.time&&r.time.slice(0,10)<=to)));}
+if(typeof module!=='undefined')module.exports={catalog,moduleState,filterCatalog,preferences170,toggleFavorite170,rememberRecent170,visibleCatalog170,exportCatalog170,filterExcel170};
 if(!root?.chrome?.webview)return;
 const bar=document.querySelector('#sp-tools071 .sp-tool-list150');if(!bar)return;
 const make=(tag,txt)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e;};
@@ -64,21 +75,71 @@ const category=make('select');category.setAttribute('aria-label','Kategoria');co
 function option(parent,value,label){const o=make('option',label);o.value=value;parent.append(o);}
 option(category,'all','Wszystkie kategorie');for(const g of [...new Set(catalog.map(x=>x.group))].sort())option(category,g,g);
 for(const [v,t] of [['all','Wszystkie stany'],['present','Przycisk dostępny'],['disabled','Niedostępny'],['missing','Brak lub duplikat']])option(state,v,t);
-const refresh=make('button','Odśwież');refresh.type='button';const close=make('button','Zamknij');close.type='button';filters.append(search,category,state,refresh,close);
+const mode=make('select');mode.setAttribute('aria-label','Lista dodatków');for(const [v,t] of [['all','Wszystkie dodatki'],['favorite','Ulubione'],['recent','Ostatnio otwierane']])option(mode,v,t);
+let prefs=preferences170(null),persistent=true;try{prefs=preferences170(root.localStorage.getItem(prefKey170));}catch{persistent=false;}
+function savePrefs(){try{root.localStorage.setItem(prefKey170,JSON.stringify(prefs));persistent=true;}catch{persistent=false;}}
+const refresh=make('button','Odśwież');refresh.type='button';const close=make('button','Zamknij');close.type='button';
+const catalogExcel=make('button','Eksport katalogu XLSX');catalogExcel.type='button';const fullReport=make('button','Raport dostępności');fullReport.type='button';
+filters.append(search,category,state,mode,refresh,catalogExcel,fullReport,close);
 const status=make('p');status.setAttribute('role','status');const list=make('div');list.className='sp-addons-grid169';
 function buttons(){return [...bar.querySelectorAll('button[data-sp-tool-id]')];}
+function visibleCatalog(){return visibleCatalog170(filterCatalog(search.value,category.value,state.value,buttons()),mode.value,prefs);}
 function render(){
- const actual=buttons(),rows=filterCatalog(search.value,category.value,state.value,actual);list.replaceChildren();
- status.textContent=rows.length+' / '+catalog.length+' dodatków · '+catalog.filter(x=>moduleState(x.id,actual)==='present').length+' z dostępnym przyciskiem';
+ const actual=buttons(),rows=visibleCatalog();list.replaceChildren();
+ status.textContent=rows.length+' / '+catalog.length+' dodatków · '+catalog.filter(x=>moduleState(x.id,actual)==='present').length+' z dostępnym przyciskiem · Ulubione: '+prefs.favorites.length+(persistent?'':' · Zapis ustawień niedostępny; dane tylko w sesji.');
+ catalogExcel.disabled=!rows.length||!root.spReports132?.excelExportCatalog;fullReport.disabled=!rows.length||!root.spReports132?.offer;
  for(const item of rows){
   const card=make('article');const title=make('h3',item.name),group=make('small',item.group),description=make('p',item.description),s=moduleState(item.id,actual);
   const indicator=make('p',({present:'Przycisk dostępny',disabled:'Niedostępny w tej chwili',missing:'Brak lub duplikat przycisku'})[s]);indicator.className='sp-addons-state169';indicator.dataset.state=s;
   const launch=make('button','Otwórz moduł');launch.type='button';launch.disabled=s!=='present';
-  launch.onclick=()=>{const current=buttons();if(moduleState(item.id,current)!=='present'){render();return;}const target=current.find(b=>b.dataset.spToolId===item.id);d.close();target.click();};
-  card.append(group,title,description,indicator,launch);list.append(card);
+  launch.onclick=()=>{const current=buttons();if(moduleState(item.id,current)!=='present'){render();return;}const target=current.find(b=>b.dataset.spToolId===item.id);prefs=rememberRecent170(prefs,item.id);savePrefs();d.close();target.click();};
+  const favorite=make('button',prefs.favorites.includes(item.id)?'Usuń z ulubionych':'Dodaj do ulubionych');favorite.type='button';favorite.setAttribute('aria-pressed',String(prefs.favorites.includes(item.id)));favorite.onclick=()=>{prefs=toggleFavorite170(prefs,item.id);savePrefs();render();};
+  card.append(group,title,description,indicator,favorite,launch);list.append(card);
  }
  if(!rows.length)list.append(make('p','Brak dodatków spełniających filtry.'));
 }
-search.addEventListener('input',render);category.onchange=state.onchange=refresh.onclick=render;close.onclick=()=>d.close();
+catalogExcel.onclick=()=>{const rows=exportCatalog170(visibleCatalog(),buttons(),prefs);try{root.spReports132.excelExportCatalog(rows);status.textContent='Przekazano katalog '+rows.length+' dodatków do zapisania jako XLSX.';}catch(e){status.textContent='Błąd eksportu: '+e.message;}};
+fullReport.onclick=()=>{const rows=exportCatalog170(visibleCatalog(),buttons(),prefs);if(!rows.length)return;d.close();root.spReports132.offer('Portal-dodatkow',{schema:'systempulse-addon-catalog-v1',timestamp:new Date().toISOString(),scope:'Dostępność przycisku, nie sprawność sprzętu',results:rows},false);};
+search.addEventListener('input',render);category.onchange=state.onchange=mode.onchange=refresh.onclick=render;close.onclick=()=>d.close();
 open.onclick=()=>{render();if(!d.open)d.showModal();};d.append(head,note,filters,status,list);document.body.append(d);
+// Separate Excel portal reads saved result metadata only; no new tests or history writes.
+const excelOpen=make('button','Portal Excel');excelOpen.type='button';bar.append(excelOpen);
+const ex=make('dialog');ex.className='sp-bench076 sp-addons169 sp-excel170';ex.setAttribute('aria-label','Portal Excel');
+const exHead=make('h2','Portal Excel — zapisane wyniki');
+const exNote=make('p','Wybierz zapisane przebiegi. Skoroszyt XLSX ma indeks i osobny arkusz każdego testu. Maksymalnie 100 przebiegów na plik; większą historię podziel na partie. Portal nie wykonuje testów.');
+const exFilters=make('div');exFilters.className='sp-addons-filters169';
+const exSearch=make('input');exSearch.type='search';exSearch.placeholder='Szukaj testu lub formatu';exSearch.setAttribute('aria-label','Szukaj testu');
+const from=make('input');from.type='date';from.setAttribute('aria-label','Data od UTC');const to=make('input');to.type='date';to.setAttribute('aria-label','Data do UTC');
+const fromLabel=make('label','Od (UTC) ');fromLabel.append(from);const toLabel=make('label','Do (UTC) ');toLabel.append(to);
+const exRefresh=make('button','Odśwież'),all=make('button','Zaznacz wyniki filtra'),none=make('button','Wyczyść wybór'),exDownload=make('button','Pobierz XLSX'),exClose=make('button','Zamknij');
+for(const b of [exRefresh,all,none,exDownload,exClose])b.type='button';
+exFilters.append(exSearch,fromLabel,toLabel,exRefresh,all,none,exDownload,exClose);
+const exStatus=make('p');exStatus.setAttribute('role','status');
+const tableBox=make('div');tableBox.className='sp-excel-table170';
+const pages=make('div');pages.className='sp-addons-filters169';const previous=make('button','Poprzednia'),next=make('button','Następna'),pageLabel=make('span');previous.type=next.type='button';pages.append(previous,pageLabel,next);
+let selected=new Set(),page=0;const pageSize=50,limit=100;
+function inventory(){return root.spReports132?.excelIndex?.()||{ready:false,status:'Moduł raportów niedostępny.',runs:[]};}
+function activeRows(data){return filterExcel170(data.runs,exSearch.value,from.value,to.value).slice().reverse();}
+function renderExcel(message=''){
+ const data=inventory(),known=new Set(data.runs.map(r=>r.id));selected=new Set([...selected].filter(id=>known.has(id)));
+ const rows=activeRows(data);page=Math.min(page,Math.max(0,Math.ceil(rows.length/pageSize)-1));
+ const portion=rows.slice(page*pageSize,(page+1)*pageSize);tableBox.replaceChildren();
+ const table=make('table'),thead=make('thead'),tbody=make('tbody'),header=make('tr');
+ for(const name of ['Wybór','Test','Data UTC','Format','Pobierz'])header.append(make('th',name));thead.append(header);
+ for(const r of portion){
+  const tr=make('tr'),cell=make('td'),check=make('input');check.type='checkbox';check.checked=selected.has(r.id);check.disabled=!data.ready;check.setAttribute('aria-label','Wybierz '+r.name+' '+(r.time||'bez daty'));
+  check.onchange=()=>{if(check.checked&&selected.size>=limit){renderExcel('Limit 100 wyników.');return;}if(check.checked)selected.add(r.id);else selected.delete(r.id);renderExcel();};cell.append(check);tr.append(cell,make('td',r.name),make('td',r.time||'Data nieznana'),make('td',r.schema||'Brak oznaczenia'));
+  const exportCell=make('td'),one=make('button','XLSX');one.type='button';one.disabled=!data.ready;one.setAttribute('aria-label','Pobierz XLSX: '+r.name);one.onclick=()=>downloadExcel([r.id]);exportCell.append(one);tr.append(exportCell);tbody.append(tr);
+ }
+ table.append(thead,tbody);tableBox.append(table);if(!rows.length)tableBox.append(make('p','Brak zapisanych wyników pasujących do filtra.'));
+ pageLabel.textContent='Strona '+(page+1)+' / '+Math.max(1,Math.ceil(rows.length/pageSize));previous.disabled=page===0;next.disabled=(page+1)*pageSize>=rows.length;
+ exDownload.disabled=!data.ready||!selected.size;all.disabled=!data.ready||!rows.length;none.disabled=!selected.size;
+ exStatus.textContent=rows.length+' / '+data.runs.length+' wyników · Wybrano '+selected.size+' / '+limit+' (również poza filtrem). '+data.status+(message?' '+message:'');
+}
+function downloadExcel(ids){try{root.spReports132.excelExportRuns(ids);renderExcel('Przekazano XLSX do zapisania.');}catch(e){renderExcel('Błąd: '+e.message);}}
+all.onclick=()=>{const data=inventory();if(!data.ready)return;const ids=new Set([...selected,...activeRows(data).map(r=>r.id)]);if(ids.size>limit){renderExcel('Za dużo wyników — zawęź filtr lub wybierz część ręcznie.');return;}selected=ids;renderExcel();};
+none.onclick=()=>{selected.clear();renderExcel();};exDownload.onclick=()=>downloadExcel([...selected]);exClose.onclick=()=>ex.close();exRefresh.onclick=()=>renderExcel();previous.onclick=()=>{page=Math.max(0,page-1);renderExcel();};next.onclick=()=>{page++;renderExcel();};
+const refilter=()=>{page=0;renderExcel();};exSearch.addEventListener('input',refilter);from.onchange=to.onchange=refilter;
+excelOpen.onclick=()=>{renderExcel();if(!ex.open)ex.showModal();};ex.append(exHead,exNote,exFilters,exStatus,tableBox,pages);document.body.append(ex);
+
 })(typeof window==='undefined'?null:window);
