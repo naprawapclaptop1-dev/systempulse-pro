@@ -112,8 +112,9 @@ const exSearch=make('input');exSearch.type='search';exSearch.placeholder='Szukaj
 const from=make('input');from.type='date';from.setAttribute('aria-label','Data od UTC');const to=make('input');to.type='date';to.setAttribute('aria-label','Data do UTC');
 const fromLabel=make('label','Od (UTC) ');fromLabel.append(from);const toLabel=make('label','Do (UTC) ');toLabel.append(to);
 const exRefresh=make('button','Odśwież'),all=make('button','Zaznacz wyniki filtra'),none=make('button','Wyczyść wybór'),exDownload=make('button','Pobierz XLSX'),exClose=make('button','Zamknij');
+const compareButton=make('button','Porównaj 2 wyniki');compareButton.type='button';
 for(const b of [exRefresh,all,none,exDownload,exClose])b.type='button';
-exFilters.append(exSearch,fromLabel,toLabel,exRefresh,all,none,exDownload,exClose);
+exFilters.append(exSearch,fromLabel,toLabel,exRefresh,all,none,exDownload,compareButton,exClose);
 const exStatus=make('p');exStatus.setAttribute('role','status');
 const tableBox=make('div');tableBox.className='sp-excel-table170';
 const pages=make('div');pages.className='sp-addons-filters169';const previous=make('button','Poprzednia'),next=make('button','Następna'),pageLabel=make('span');previous.type=next.type='button';pages.append(previous,pageLabel,next);
@@ -129,11 +130,11 @@ function renderExcel(message=''){
  for(const r of portion){
   const tr=make('tr'),cell=make('td'),check=make('input');check.type='checkbox';check.checked=selected.has(r.id);check.disabled=!data.ready;check.setAttribute('aria-label','Wybierz '+r.name+' '+(r.time||'bez daty'));
   check.onchange=()=>{if(check.checked&&selected.size>=limit){renderExcel('Limit 100 wyników.');return;}if(check.checked)selected.add(r.id);else selected.delete(r.id);renderExcel();};cell.append(check);tr.append(cell,make('td',r.name),make('td',r.time||'Data nieznana'),make('td',r.schema||'Brak oznaczenia'));
-  const exportCell=make('td'),one=make('button','XLSX');one.type='button';one.disabled=!data.ready;one.setAttribute('aria-label','Pobierz XLSX: '+r.name);one.onclick=()=>downloadExcel([r.id]);exportCell.append(one);tr.append(exportCell);tbody.append(tr);
+  const exportCell=make('td'),one=make('button','XLSX');one.type='button';one.disabled=!data.ready;one.setAttribute('aria-label','Pobierz XLSX: '+r.name);one.onclick=()=>downloadExcel([r.id]);const detail=make('button','Podgląd');detail.type='button';detail.disabled=!data.ready||!root.spReports132?.excelPreview;detail.setAttribute('aria-label','Podgląd: '+r.name);detail.onclick=()=>openDetail171(r.id);exportCell.append(detail,one);tr.append(exportCell);tbody.append(tr);
  }
  table.append(thead,tbody);tableBox.append(table);if(!rows.length)tableBox.append(make('p','Brak zapisanych wyników pasujących do filtra.'));
  pageLabel.textContent='Strona '+(page+1)+' / '+Math.max(1,Math.ceil(rows.length/pageSize));previous.disabled=page===0;next.disabled=(page+1)*pageSize>=rows.length;
- exDownload.disabled=!data.ready||!selected.size;all.disabled=!data.ready||!rows.length;none.disabled=!selected.size;
+ exDownload.disabled=!data.ready||!selected.size;const pair=data.runs.filter(r=>selected.has(r.id));compareButton.disabled=!data.ready||pair.length!==2||pair[0].name!==pair[1].name||!root.spReports132?.excelComparePreview;all.disabled=!data.ready||!rows.length;none.disabled=!selected.size;
  exStatus.textContent=rows.length+' / '+data.runs.length+' wyników · Wybrano '+selected.size+' / '+limit+' (również poza filtrem). '+data.status+(message?' '+message:'');
 }
 function downloadExcel(ids){try{root.spReports132.excelExportRuns(ids);renderExcel('Przekazano XLSX do zapisania.');}catch(e){renderExcel('Błąd: '+e.message);}}
@@ -141,5 +142,43 @@ all.onclick=()=>{const data=inventory();if(!data.ready)return;const ids=new Set(
 none.onclick=()=>{selected.clear();renderExcel();};exDownload.onclick=()=>downloadExcel([...selected]);exClose.onclick=()=>ex.close();exRefresh.onclick=()=>renderExcel();previous.onclick=()=>{page=Math.max(0,page-1);renderExcel();};next.onclick=()=>{page++;renderExcel();};
 const refilter=()=>{page=0;renderExcel();};exSearch.addEventListener('input',refilter);from.onchange=to.onchange=refilter;
 excelOpen.onclick=()=>{renderExcel();if(!ex.open)ex.showModal();};ex.append(exHead,exNote,exFilters,exStatus,tableBox,pages);document.body.append(ex);
+// Independent preview dialog: keep the current selection on return.
+const detailDialog=make('dialog');detailDialog.className='sp-bench076 sp-addons169 sp-excel170';detailDialog.setAttribute('aria-label','Podgląd i porównanie Excel');
+const detailTitle=make('h2','Podgląd wyniku'),detailInfo=make('p'),detailStatus=make('p');detailStatus.setAttribute('role','status');
+const detailFilters=make('div');detailFilters.className='sp-addons-filters169';
+const part=make('select');part.setAttribute('aria-label','Sekcja podzespołu');
+const savePart=make('button','Pobierz sekcję XLSX'),saveFull=make('button','Pobierz pełny XLSX'),detailPrev=make('button','Poprzednia'),detailNext=make('button','Następna'),detailClose=make('button','Wróć do portalu Excel');
+for(const b of [savePart,saveFull,detailPrev,detailNext,detailClose])b.type='button';
+detailFilters.append(part,savePart,saveFull,detailPrev,detailNext,detailClose);
+const detailTable=make('div');detailTable.className='sp-excel-table170';
+detailDialog.append(detailTitle,detailInfo,detailFilters,detailStatus,detailTable);document.body.append(detailDialog);
+let detailState=null;
+function refreshDetail171(message=''){
+ if(!detailState)return;
+ try{
+  const cmp=detailState.kind==='compare',api=root.spReports132;
+  const r=cmp?api.excelComparePreview(detailState.ids,detailState.offset):api.excelPreview(detailState.id,detailState.index,detailState.offset);
+  detailState.offset=r.offset;
+  detailTitle.textContent=(cmp?'Porównanie — ':'Podgląd — ')+r.name;
+  detailInfo.textContent=cmp?'A: '+(r.a||'Data nieznana')+' · B: '+(r.b||'Data nieznana')+' · '+r.note+' · Porównywalne liczbowo: '+r.summary.comparable+' / '+r.summary.total+' · Zmienione: '+r.summary.changed+'. Różnica nie jest automatyczną oceną sprawności.':'Data pomiaru UTC: '+(r.time||'Data nieznana')+'. Podgląd nie skraca eksportowanych danych.';
+  part.hidden=savePart.hidden=cmp;
+  if(!cmp){part.replaceChildren();r.sections.forEach((s,i)=>option(part,String(i),s.title+' ('+s.rows+')'));part.value=String(r.index);}
+  savePart.disabled=cmp||!api.excelExportSection;saveFull.disabled=cmp?!api.excelExportComparison:!api.excelExportRuns;saveFull.textContent=cmp?'Pobierz porównanie XLSX':'Pobierz pełny XLSX';
+  const table=make('table'),thead=make('thead'),tbody=make('tbody'),header=make('tr');r.header.forEach(v=>header.append(make('th',v)));thead.append(header);
+  for(const row of r.rows){const tr=make('tr');row.forEach(v=>tr.append(make('td',v)));tbody.append(tr);}
+  table.append(thead,tbody);detailTable.replaceChildren(table);
+  detailPrev.disabled=r.offset===0;detailNext.disabled=r.offset+r.rows.length>=r.total;
+  detailStatus.textContent=(r.total?'Pozycje '+(r.offset+1)+'–'+(r.offset+r.rows.length)+' / '+r.total:'Brak pozycji')+(message?' · '+message:'');
+ }catch(e){detailTable.replaceChildren();detailInfo.textContent='';detailStatus.textContent='Błąd: '+e.message;part.disabled=savePart.disabled=saveFull.disabled=detailPrev.disabled=detailNext.disabled=true;}
+}
+function openDetail171(id){detailState={kind:'single',id,index:0,offset:0};part.disabled=false;refreshDetail171();if(!detailDialog.open)detailDialog.showModal();}
+compareButton.onclick=()=>{if(compareButton.disabled)return;detailState={kind:'compare',ids:[...selected],offset:0};part.disabled=false;refreshDetail171();if(!detailDialog.open)detailDialog.showModal();};
+part.onchange=()=>{if(detailState?.kind==='single'){detailState.index=Number(part.value);detailState.offset=0;refreshDetail171();}};
+detailPrev.onclick=()=>{if(detailState){detailState.offset=Math.max(0,detailState.offset-100);refreshDetail171();}};
+detailNext.onclick=()=>{if(detailState){detailState.offset+=100;refreshDetail171();}};
+savePart.onclick=()=>{if(detailState?.kind==='single'&&!savePart.disabled)try{root.spReports132.excelExportSection(detailState.id,detailState.index);refreshDetail171('Przekazano sekcję do zapisania.');}catch(e){detailStatus.textContent='Błąd eksportu: '+e.message;}};
+saveFull.onclick=()=>{if(detailState&&!saveFull.disabled)try{if(detailState.kind==='compare')root.spReports132.excelExportComparison(detailState.ids);else root.spReports132.excelExportRuns([detailState.id]);refreshDetail171('Przekazano XLSX do zapisania.');}catch(e){detailStatus.textContent='Błąd eksportu: '+e.message;}};
+detailClose.onclick=()=>{detailDialog.close();renderExcel();};
+
 
 })(typeof window==='undefined'?null:window);

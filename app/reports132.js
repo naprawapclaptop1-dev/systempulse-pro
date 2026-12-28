@@ -144,6 +144,44 @@ function excelCatalog170(rows){
  if(!Array.isArray(rows)||!rows.length||rows.length>100)throw Error('Brak dodatków do eksportu.');
  return excelWorkbook170([{name:'Dodatki',filter:true,widths:[28,22,32,70,26,15,12],rows:[['Id','Kategoria','Nazwa','Opis','Dostępność przycisku','Ulubiony','Pozycja ostatnich'],...rows.map(r=>[r.id,r.group,r.name,r.description,r.status,r.favorite?'Tak':'Nie',r.recent??''])]}]);
 }
+// Preview is bounded for display only. Exports retain the original full data.
+const excelPage171=100;
+function previewText171(value){const text=show(value);return text.length>600?text.slice(0,600)+'… [pełna wartość w XLSX]':text;}
+function pageRows171(rows,offset=0){
+ if(!Number.isSafeInteger(offset)||offset<0)throw Error('Niepoprawna strona.');
+ const total=Math.max(0,rows.length-1),start=Math.min(offset,Math.max(0,Math.floor((total-1)/excelPage171)*excelPage171));
+ return {header:rows[0].map(previewText171),rows:rows.slice(start+1,start+1+excelPage171).map(r=>r.map(previewText171)),offset:start,total};
+}
+function excelPreview171(items,id,index=0,offset=0){
+ const [run]=resolveExcelRuns170(items,[id]),parts=sections(run.data);
+ if(!Number.isSafeInteger(index)||index<0||index>=parts.length)throw Error('Sekcja jest niedostępna.');
+ return {name:run.name,time:validDate(run.time),sections:parts.map(x=>({title:previewText171(x.title),rows:x.rows.length-1})),index,...pageRows171(parts[index].rows,offset)};
+}
+function excelSection171(items,id,index){
+ const [run]=resolveExcelRuns170(items,[id]),parts=sections(run.data);
+ if(!Number.isSafeInteger(index)||index<0||index>=parts.length)throw Error('Sekcja jest niedostępna.');
+ const sec=parts[index];
+ return excelWorkbook170([{name:'Informacje',widths:[30,65],rows:[['Parametr','Wartość'],['Test',run.name],['Data UTC',validDate(run.time)||'Data nieznana'],['Sekcja',sec.title]]},{name:'Sekcja',filter:true,widths:[65,55,48,48,48],rows:sec.rows}]);
+}
+function excelComparison171(items,ids){
+ if(!Array.isArray(ids)||ids.length!==2)throw Error('Wybierz dokładnie dwa różne przebiegi.');
+ let [a,b]=resolveExcelRuns170(items,ids);
+ if(a.name!==b.name)throw Error('Wybierz dwa przebiegi tego samego testu.');
+ if(validDate(a.time)&&validDate(b.time)&&Date.parse(a.time)>Date.parse(b.time))[a,b]=[b,a];
+ const data=compare(a,b),chronological=!!(validDate(a.time)&&validDate(b.time)&&Date.parse(a.time)!==Date.parse(b.time));
+ const summary={total:data.rows.length,comparable:data.rows.filter(r=>typeof r.delta==='number').length,changed:data.rows.filter(r=>typeof r.delta==='number'&&r.delta!==0).length,unavailable:data.rows.filter(r=>typeof r.delta!=='number').length};
+ const note=chronological?'A jest wcześniejszym pomiarem, B późniejszym. Nie oznacza automatycznie naprawy.':'Brak jednoznacznej kolejności czasowej; A i B zgodnie z kolejnością wyboru.';
+ return {a,b,data,summary,note};
+}
+function excelComparePreview171(items,ids,offset=0){
+ const {a,b,data,summary,note}=excelComparison171(items,ids);
+ return {name:a.name,a:validDate(a.time),b:validDate(b.time),summary,note,...pageRows171(rowsFor(data),offset)};
+}
+function excelCompareWorkbook171(items,ids){
+ const {a,b,data,summary,note}=excelComparison171(items,ids);
+ const original=(r,name)=>({name,widths:[58,58,48,48,48],rows:[['Sekcja / parametr','Wartość / szczegóły'],['Test',r.name],['Data UTC',validDate(r.time)||'Data nieznana'],...sections(r.data).flatMap(sec=>[[sec.title],...sec.rows,[]])]});
+ return excelWorkbook170([{name:'Podsumowanie',widths:[42,80],rows:[['Parametr','Wartość'],['Test',a.name],['Data A UTC',validDate(a.time)||'Data nieznana'],['Data B UTC',validDate(b.time)||'Data nieznana'],['Kolejność',note],['Wszystkie pozycje',summary.total],['Porównywalne liczbowe',summary.comparable],['Zmienione liczbowe',summary.changed],['Brak wyliczonej różnicy',summary.unavailable],['Interpretacja','B − A to różnica liczbowa, nie automatyczna poprawa lub pogorszenie. Sprawdź identyfikację i warunki testu.']]},{name:'Porównanie',filter:true,widths:[62,42,42,23,65],rows:rowsFor(data)},original(a,'Wynik A'),original(b,'Wynik B')]);
+}
 // Preserve measurement dates rather than using the export/import time.
 function validDate(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)||!/(Z|[+-]\d{2}:\d{2})$/i.test(v))return null;const t=Date.parse(v);return Number.isFinite(t)?new Date(t).toISOString():null;}
 function measurementDate(data,original){return validDate(original)||['measurementTime','ended','endedUtc','finishedUtc','timestamp','capturedUtc','collectedAt','finishedAt','generatedAt','started','startedUtc'].map(k=>validDate(data?.[k])).find(Boolean)||null;}
@@ -239,7 +277,7 @@ function createHistoryStore(items,{storage,send,onChange=()=>{},schedule=(f,ms)=
  function retry(){if(phase==='ready'&&dirty&&!flight){flush();notify();}}
  return {start,changed,receive,retry,status,canEdit:()=>phase!=='loading',canRetry:()=>phase==='ready'&&dirty&&!flight,hasUnsaved:()=>!!flight||dirty||phase==='loading'&&items.length>0||phase==='browser'&&!!error};
 }
-if(typeof module!=='undefined')module.exports={validateOffice151,flatten,rowsFor,sections,compare,docx,xlsx,crc32,validDate,measurementDate,filterRuns,selectSection,validRun,readLocal,buildImports,createHistoryStore,archive,excelRuns170,excelCatalog170,resolveExcelRuns170,excelPortalLimit170};
+if(typeof module!=='undefined')module.exports={validateOffice151,flatten,rowsFor,sections,compare,docx,xlsx,crc32,validDate,measurementDate,filterRuns,selectSection,validRun,readLocal,buildImports,createHistoryStore,archive,excelRuns170,excelCatalog170,resolveExcelRuns170,excelPortalLimit170,excelPreview171,excelSection171,excelComparison171,excelComparePreview171,excelCompareWorkbook171};
 if(!root?.document)return;
 const doc=root.document,bar=doc.getElementById('sp-tools071'),bridge135=root.chrome?.webview;let captureOnly=false,current=null,busy=false;
 let storage135;try{storage135=root.localStorage;}catch{storage135={getItem(){return null},setItem(){throw Error('Brak pamięci lokalnej')},removeItem(){}};}
@@ -360,7 +398,11 @@ function capture(fn){const old=captureOnly;captureOnly=true;try{fn();}finally{ca
 root.spReports132={offer,remember,capture,open:()=>button.click(),hasUnsavedHistory:()=>store135.hasUnsaved(),
  excelIndex:()=>({ready:store135.canEdit(),status:store135.status(),runs:history.map(r=>({id:r.id,name:r.name,time:validDate(r.time),schema:typeof r.data?.schema==='string'?r.data.schema:null}))}),
  excelExportRuns:ids=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');const bytes=excelRuns170(history,ids);download('Portal-Excel-wyniki','xlsx',bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');},
- excelExportCatalog:rows=>download('Portal-Excel-dodatki','xlsx',excelCatalog170(rows),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+ excelExportCatalog:rows=>download('Portal-Excel-dodatki','xlsx',excelCatalog170(rows),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+ excelPreview:(id,index,offset)=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');return excelPreview171(history,id,index,offset);},
+ excelExportSection:(id,index)=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');download('Portal-Excel-sekcja','xlsx',excelSection171(history,id,index),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');},
+ excelComparePreview:(ids,offset)=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');return excelComparePreview171(history,ids,offset);},
+ excelExportComparison:ids=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');download('Portal-Excel-porownanie','xlsx',excelCompareWorkbook171(history,ids),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');}
 };
 bridge135?.addEventListener('message',e=>store135.receive(e.data));store135.start();
 })(typeof window==='undefined'?null:window);
