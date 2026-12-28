@@ -113,8 +113,9 @@ const from=make('input');from.type='date';from.setAttribute('aria-label','Data o
 const fromLabel=make('label','Od (UTC) ');fromLabel.append(from);const toLabel=make('label','Do (UTC) ');toLabel.append(to);
 const exRefresh=make('button','Odśwież'),all=make('button','Zaznacz wyniki filtra'),none=make('button','Wyczyść wybór'),exDownload=make('button','Pobierz XLSX'),exClose=make('button','Zamknij');
 const compareButton=make('button','Porównaj 2 wyniki');compareButton.type='button';
+const trendButton=make('button','Trendy i wykresy');trendButton.type='button';
 for(const b of [exRefresh,all,none,exDownload,exClose])b.type='button';
-exFilters.append(exSearch,fromLabel,toLabel,exRefresh,all,none,exDownload,compareButton,exClose);
+exFilters.append(exSearch,fromLabel,toLabel,exRefresh,all,none,exDownload,compareButton,trendButton,exClose);
 const exStatus=make('p');exStatus.setAttribute('role','status');
 const tableBox=make('div');tableBox.className='sp-excel-table170';
 const pages=make('div');pages.className='sp-addons-filters169';const previous=make('button','Poprzednia'),next=make('button','Następna'),pageLabel=make('span');previous.type=next.type='button';pages.append(previous,pageLabel,next);
@@ -134,7 +135,7 @@ function renderExcel(message=''){
  }
  table.append(thead,tbody);tableBox.append(table);if(!rows.length)tableBox.append(make('p','Brak zapisanych wyników pasujących do filtra.'));
  pageLabel.textContent='Strona '+(page+1)+' / '+Math.max(1,Math.ceil(rows.length/pageSize));previous.disabled=page===0;next.disabled=(page+1)*pageSize>=rows.length;
- exDownload.disabled=!data.ready||!selected.size;const pair=data.runs.filter(r=>selected.has(r.id));compareButton.disabled=!data.ready||pair.length!==2||pair[0].name!==pair[1].name||!root.spReports132?.excelComparePreview;all.disabled=!data.ready||!rows.length;none.disabled=!selected.size;
+ exDownload.disabled=!data.ready||!selected.size;const pair=data.runs.filter(r=>selected.has(r.id));compareButton.disabled=!data.ready||pair.length!==2||pair[0].name!==pair[1].name||!root.spReports132?.excelComparePreview;all.disabled=!data.ready||!rows.length;none.disabled=!selected.size;trendButton.disabled=!data.ready||!(selected.size||rows.length)||!root.spReports132?.excelTrends;
  exStatus.textContent=rows.length+' / '+data.runs.length+' wyników · Wybrano '+selected.size+' / '+limit+' (również poza filtrem). '+data.status+(message?' '+message:'');
 }
 function downloadExcel(ids){try{root.spReports132.excelExportRuns(ids);renderExcel('Przekazano XLSX do zapisania.');}catch(e){renderExcel('Błąd: '+e.message);}}
@@ -181,4 +182,48 @@ saveFull.onclick=()=>{if(detailState&&!saveFull.disabled)try{if(detailState.kind
 detailClose.onclick=()=>{detailDialog.close();renderExcel();};
 
 
+// Trends use the explicitly selected IDs, or the current filter when no IDs are selected.
+const trendDialog=make('dialog');trendDialog.className='sp-bench076 sp-addons169 sp-excel170';trendDialog.setAttribute('aria-label','Trendy Excel');
+const trendTitle=make('h2','Trendy i wykresy — Portal Excel'),trendScope=make('p'),trendInfo=make('p'),trendStatus=make('p');trendStatus.setAttribute('role','status');
+const trendFilters=make('div');trendFilters.className='sp-addons-filters169';
+const trendSelect=make('select');trendSelect.setAttribute('aria-label','Seria pomiarów');
+const trendSave=make('button','Pobierz XLSX z wykresem'),trendClose=make('button','Wróć do portalu Excel');trendSave.type=trendClose.type='button';trendFilters.append(trendSelect,trendSave,trendClose);
+const graph=make('canvas');graph.width=950;graph.height=320;graph.className='sp-trend172';graph.setAttribute('aria-label','Wykres zapisanych pomiarów w czasie UTC');
+const trendTable=make('div');trendTable.className='sp-excel-table170';
+trendDialog.append(trendTitle,trendScope,trendFilters,trendInfo,graph,trendStatus,trendTable);document.body.append(trendDialog);
+let trendState=null;
+function chart172(series){
+ const ctx=graph.getContext?.('2d');if(!ctx)return;
+ const W=graph.width,H=graph.height;ctx.clearRect(0,0,W,H);ctx.fillStyle='#102236';ctx.fillRect(0,0,W,H);
+ const pts=series?.points?.slice(-120)||[];if(!pts.length)return;
+ const minT=Date.parse(pts[0].date),maxT=Date.parse(pts.at(-1).date),values=pts.map(p=>p.value);
+ const factor=Math.max(1,...values.map(v=>Math.abs(v))),scaled=values.map(v=>v/factor);
+ const low=Math.min(...scaled),high=Math.max(...scaled),pad=low===high?Math.max(.05*Math.abs(low),.01):(high-low)*.08;
+ const ymin=low-pad,ymax=high+pad,left=105,right=W-28,top=22,bottom=H-62;
+ const x=p=>minT===maxT?(left+right)/2:left+(Date.parse(p.date)-minT)/(maxT-minT)*(right-left);
+ const y=v=>bottom-(v/factor-ymin)/(ymax-ymin)*(bottom-top);
+ ctx.font='14px Segoe UI, sans-serif';ctx.fillStyle='#d5e6f4';ctx.strokeStyle='#39546b';ctx.lineWidth=1;
+ for(let i=0;i<5;i++){const value=ymin+(ymax-ymin)*i/4,py=bottom-(bottom-top)*i/4;ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();const raw=value*factor;if(Number.isFinite(raw))ctx.fillText(String(Number(raw.toPrecision(5))),8,py+5);}
+ ctx.strokeStyle='#55d8ed';ctx.lineWidth=2.5;ctx.beginPath();pts.forEach((p,i)=>{if(!i)ctx.moveTo(x(p),y(p.value));else ctx.lineTo(x(p),y(p.value));});ctx.stroke();
+ ctx.fillStyle='#73e6f7';for(const p of pts){ctx.beginPath();ctx.arc(x(p),y(p.value),3.7,0,Math.PI*2);ctx.fill();}
+ ctx.fillStyle='#d5e6f4';ctx.fillText(pts[0].date.slice(0,16).replace('T',' '),left,H-20);const last=pts.at(-1).date.slice(0,16).replace('T',' ');if(pts.length>1)ctx.fillText(last,right-ctx.measureText(last).width,H-20);
+}
+function series172(){return trendState?.report.rows[Number(trendSelect.value)];}
+function renderTrend172(message=''){
+ const r=series172();trendSave.disabled=!r||!root.spReports132?.excelExportTrend;trendTable.replaceChildren();chart172(r);
+ if(!r){trendInfo.textContent='Brak porównywalnych zapisanych pomiarów w tym zakresie.';trendStatus.textContent=message;return;}
+ const values=r.points.map(p=>p.value),min=values.reduce((a,b)=>Math.min(a,b),Infinity),max=values.reduce((a,b)=>Math.max(a,b),-Infinity);
+ trendInfo.textContent=r.name+' · '+r.points.length+' punktów · min '+min+' / max '+max+' / ostatni '+r.last+' '+r.unit+' · zmiana: '+(r.delta===null?'N/D':r.delta+' '+r.unit)+'. '+r.note+(r.warning?' '+r.warning:'')+(r.conflicts?' Pominięte sprzeczne daty: '+r.conflicts+'.':'');
+ trendStatus.textContent='Wykres: do 120 ostatnich punktów; tabela: do 50. XLSX zawiera wszystkie punkty i edytowalny wykres. '+message;
+ const tbl=make('table'),thead=make('thead'),tbody=make('tbody'),h=make('tr');h.append(make('th','Data UTC'),make('th','Wartość ('+r.unit+')'));thead.append(h);
+ for(const p of r.points.slice(-50)){const tr=make('tr');tr.append(make('td',p.date),make('td',String(p.value)));tbody.append(tr);}tbl.append(thead,tbody);trendTable.append(tbl);
+}
+trendButton.onclick=()=>{
+ const data=inventory(),ids=selected.size?[...selected]:activeRows(data).map(r=>r.id);
+ if(!data.ready||!ids.length||ids.length>limit){renderExcel('Wybierz od 1 do 100 przebiegów do analizy trendu.');return;}
+ try{const report=root.spReports132.excelTrends(ids);trendState={ids,report};trendSelect.replaceChildren();report.rows.forEach((r,i)=>option(trendSelect,String(i),r.name+' ('+r.unit+')'));trendSelect.value='0';trendSelect.disabled=!report.rows.length;trendScope.textContent=(selected.size?'Zaznaczone przebiegi (również poza filtrem): ':'Wyniki aktualnego filtra: ')+ids.length+'. '+report.scope;renderTrend172();if(!trendDialog.open)trendDialog.showModal();}
+ catch(e){renderExcel('Błąd trendów: '+e.message);}
+};
+trendSelect.onchange=()=>renderTrend172();trendClose.onclick=()=>trendDialog.close();
+trendSave.onclick=()=>{const r=series172();if(!r)return;try{root.spReports132.excelExportTrend(trendState.ids,r.id);renderTrend172('Przekazano XLSX do zapisania.');}catch(e){trendStatus.textContent='Błąd eksportu: '+e.message;}};
 })(typeof window==='undefined'?null:window);

@@ -108,6 +108,21 @@ function resolveExcelRuns170(items,ids){
  if(selected.some(r=>!r||!validRun(r)))throw Error('Wynik zniknął z historii. Odśwież listę.');
  return selected;
 }
+// Optional embedded native XY Excel chart; numeric date serial preserves real time spacing.
+const chartNs172='http://schemas.openxmlformats.org/drawingml/2006/chart',drawingNs172='http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing',mainDrawing172='http://schemas.openxmlformats.org/drawingml/2006/main';
+function addTrendChart172(files,overrides,id,chart,rows){
+ const draw=`xl/drawings/drawing${id}.xml`,chartPath=`xl/charts/chart${id}.xml`,shRel=`xl/worksheets/_rels/sheet${id}.xml.rels`;
+ overrides.push([draw,'application/vnd.openxmlformats-officedocument.drawing+xml'],[chartPath,'application/vnd.openxmlformats-officedocument.drawingml.chart+xml']);
+ files[shRel]=relationships([['rIdChartDrawing','drawing',`../drawings/drawing${id}.xml`]]);
+ files[`xl/drawings/_rels/drawing${id}.xml.rels`]=relationships([['rIdChart','chart',`../charts/chart${id}.xml`]]);
+ const anchor=(name,col,row)=>`<xdr:${name}><xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:${name}>`;
+ files[draw]=declaration+`<xdr:wsDr xmlns:xdr="${drawingNs172}" xmlns:a="${mainDrawing172}" xmlns:c="${chartNs172}" xmlns:r="${office}"><xdr:twoCellAnchor>${anchor('from',4,1)}${anchor('to',12,20)}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="1" name="Trend"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${chartNs172}"><c:chart r:id="rIdChart"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`;
+ const title=text=>`<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${xml(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+ const dataRef=(col,fmt,values)=>`<c:numRef><c:f>'${xml(chart.sheet)}'!$${col}$2:$${col}$${rows.length}</c:f><c:numCache><c:formatCode>${xml(fmt)}</c:formatCode><c:ptCount val="${values.length}"/>${values.map((v,i)=>`<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numCache></c:numRef>`;
+ const axis=(axisId,cross,pos,label,fmt)=>`<c:valAx><c:axId val="${axisId}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>${title(label)}<c:numFmt formatCode="${xml(fmt)}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${cross}"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/></c:valAx>`;
+ const points=rows.slice(1);
+ files[chartPath]=declaration+`<c:chartSpace xmlns:c="${chartNs172}" xmlns:a="${mainDrawing172}"><c:chart>${title(chart.title)}<c:plotArea><c:layout/><c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>${xml(chart.unit)}</c:v></c:tx><c:spPr><a:ln w="28575"><a:solidFill><a:srgbClr val="176B58"/></a:solidFill></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="5"/></c:marker><c:xVal>${dataRef('C','yyyy-mm-dd hh:mm',points.map(r=>r[2]))}</c:xVal><c:yVal>${dataRef('B','General',points.map(r=>r[1]))}</c:yVal><c:smooth val="0"/></c:ser><c:axId val="101"/><c:axId val="102"/></c:scatterChart>${axis(101,102,'b','Czas UTC','yyyy-mm-dd hh:mm')}${axis(102,101,'l',chart.unit,'General')}</c:plotArea><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+}
 function excelWorkbook170(batches){
  if(!batches.length||batches.length>excelPortalLimit170+1)throw Error('Niepoprawna liczba arkuszy.');
  const overrides=[['xl/workbook.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml'],['xl/styles.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml']],links=[],names=[],files={};let characters=0;
@@ -124,13 +139,14 @@ function excelWorkbook170(batches){
   }
   const ref='A1:'+String.fromCharCode(64+width)+Math.max(1,rows.length);
   const cells=rows.map((r,i)=>{
-   const line=`<row r="${i+1}">${r.map((v,j)=>{const a=String.fromCharCode(65+j)+(i+1),style=i===0?' s="1"':'';return typeof v==='number'&&Number.isFinite(v)?`<c r="${a}"${style}><v>${v}</v></c>`:`<c r="${a}"${style} t="inlineStr"><is><t xml:space="preserve">${xml(show(v))}</t></is></c>`;}).join('')}</row>`;
+   const line=`<row r="${i+1}">${r.map((v,j)=>{const a=String.fromCharCode(65+j)+(i+1),style=i===0?' s="1"':batch.chart&&j===2?' s="2"':'';return typeof v==='number'&&Number.isFinite(v)?`<c r="${a}"${style}><v>${v}</v></c>`:`<c r="${a}"${style} t="inlineStr"><is><t xml:space="preserve">${xml(show(v))}</t></is></c>`;}).join('')}</row>`;
    characters+=line.length;if(characters>32*1024*1024)throw Error('Skoroszyt przekracza limit rozmiaru. Eksportuj mniejsze partie.');return line;
   }).join('');
-  files[path]=declaration+`<worksheet xmlns="${sheet}"><dimension ref="${ref}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${Array.from({length:width},(_,j)=>`<col min="${j+1}" max="${j+1}" width="${batch.widths?.[j]||40}" customWidth="1"/>`).join('')}</cols><sheetData>${cells}</sheetData>${batch.filter?`<autoFilter ref="${ref}"/>`:''}</worksheet>`;
+  if(batch.chart)addTrendChart172(files,overrides,id,batch.chart,rows);
+  files[path]=declaration+`<worksheet xmlns="${sheet}" xmlns:r="${office}"><dimension ref="${ref}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${Array.from({length:width},(_,j)=>`<col min="${j+1}" max="${j+1}" width="${batch.widths?.[j]||40}" customWidth="1"/>`).join('')}</cols><sheetData>${cells}</sheetData>${batch.filter?`<autoFilter ref="${ref}"/>`:''}${batch.chart?'<drawing r:id="rIdChartDrawing"/>':''}</worksheet>`;
  }
  links.push(['rIdStyles','styles','styles.xml']);
- files['xl/styles.xml']=declaration+`<styleSheet xmlns="${sheet}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF176B58"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+ files['xl/styles.xml']=declaration+`<styleSheet xmlns="${sheet}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF176B58"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="22" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
  return zip({'[Content_Types].xml':types(overrides),'_rels/.rels':relationships([['rId1','officeDocument','xl/workbook.xml']]),'xl/workbook.xml':declaration+`<workbook xmlns="${sheet}" xmlns:r="${office}"><sheets>${names.join('')}</sheets></workbook>`,'xl/_rels/workbook.xml.rels':relationships(links),...files});
 }
 function excelRuns170(items,ids){
@@ -181,6 +197,20 @@ function excelCompareWorkbook171(items,ids){
  const {a,b,data,summary,note}=excelComparison171(items,ids);
  const original=(r,name)=>({name,widths:[58,58,48,48,48],rows:[['Sekcja / parametr','Wartość / szczegóły'],['Test',r.name],['Data UTC',validDate(r.time)||'Data nieznana'],...sections(r.data).flatMap(sec=>[[sec.title],...sec.rows,[]])]});
  return excelWorkbook170([{name:'Podsumowanie',widths:[42,80],rows:[['Parametr','Wartość'],['Test',a.name],['Data A UTC',validDate(a.time)||'Data nieznana'],['Data B UTC',validDate(b.time)||'Data nieznana'],['Kolejność',note],['Wszystkie pozycje',summary.total],['Porównywalne liczbowe',summary.comparable],['Zmienione liczbowe',summary.changed],['Brak wyliczonej różnicy',summary.unavailable],['Interpretacja','B − A to różnica liczbowa, nie automatyczna poprawa lub pogorszenie. Sprawdź identyfikację i warunki testu.']]},{name:'Porównanie',filter:true,widths:[62,42,42,23,65],rows:rowsFor(data)},original(a,'Wynik A'),original(b,'Wynik B')]);
+}
+// Series are derived from selected saved reports using the existing diagnostic trend engine.
+function excelTrends172(items,ids,calc){
+ const runs=resolveExcelRuns170(items,ids);
+ if(typeof calc!=='function')throw Error('Moduł trendów niedostępny.');
+ const report=calc(runs);
+ return {scope:report.scope,sourceRuns:runs.length,rows:report.rows.filter(r=>Array.isArray(r.points)&&r.points.length>0&&r.points.every(p=>validDate(p.date)&&Number.isFinite(p.value)))};
+}
+function excelTrendWorkbook172(items,ids,seriesId,calc){
+ const report=excelTrends172(items,ids,calc),r=report.rows.find(x=>x.id===seriesId);
+ if(!r)throw Error('Wybrana seria jest niedostępna.');
+ const values=r.points.map(p=>p.value),min=values.reduce((a,b)=>Math.min(a,b),Infinity),max=values.reduce((a,b)=>Math.max(a,b),-Infinity);
+ const dataRows=[['Data pomiaru UTC','Wartość ('+r.unit+')','Czas UTC (Excel)'],...r.points.map(p=>[p.date,p.value,Date.parse(p.date)/86400000+25569])];
+ return excelWorkbook170([{name:'Podsumowanie',widths:[35,80],rows:[['Parametr','Wartość'],['Seria',r.name],['Jednostka',r.unit],['Przebiegi w zakresie',report.sourceRuns],['Punkty',values.length],['Minimum',min],['Maksimum',max],['Ostatni wynik',r.last],['Zmiana vs poprzedni',r.delta],['Pominięte sprzeczne daty',r.conflicts],['Uwagi',r.note],['Ostrzeżenie',r.warning||'Brak zgłoszonego ostrzeżenia'],['Zakres',report.scope]]},{name:'Pomiary',filter:true,widths:[30,24,27],rows:dataRows,chart:{sheet:'Pomiary',title:r.name.slice(0,200),unit:r.unit}}]);
 }
 // Preserve measurement dates rather than using the export/import time.
 function validDate(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)||!/(Z|[+-]\d{2}:\d{2})$/i.test(v))return null;const t=Date.parse(v);return Number.isFinite(t)?new Date(t).toISOString():null;}
@@ -277,7 +307,7 @@ function createHistoryStore(items,{storage,send,onChange=()=>{},schedule=(f,ms)=
  function retry(){if(phase==='ready'&&dirty&&!flight){flush();notify();}}
  return {start,changed,receive,retry,status,canEdit:()=>phase!=='loading',canRetry:()=>phase==='ready'&&dirty&&!flight,hasUnsaved:()=>!!flight||dirty||phase==='loading'&&items.length>0||phase==='browser'&&!!error};
 }
-if(typeof module!=='undefined')module.exports={validateOffice151,flatten,rowsFor,sections,compare,docx,xlsx,crc32,validDate,measurementDate,filterRuns,selectSection,validRun,readLocal,buildImports,createHistoryStore,archive,excelRuns170,excelCatalog170,resolveExcelRuns170,excelPortalLimit170,excelPreview171,excelSection171,excelComparison171,excelComparePreview171,excelCompareWorkbook171};
+if(typeof module!=='undefined')module.exports={validateOffice151,flatten,rowsFor,sections,compare,docx,xlsx,crc32,validDate,measurementDate,filterRuns,selectSection,validRun,readLocal,buildImports,createHistoryStore,archive,excelRuns170,excelCatalog170,resolveExcelRuns170,excelPortalLimit170,excelPreview171,excelSection171,excelComparison171,excelComparePreview171,excelCompareWorkbook171,excelTrends172,excelTrendWorkbook172};
 if(!root?.document)return;
 const doc=root.document,bar=doc.getElementById('sp-tools071'),bridge135=root.chrome?.webview;let captureOnly=false,current=null,busy=false;
 let storage135;try{storage135=root.localStorage;}catch{storage135={getItem(){return null},setItem(){throw Error('Brak pamięci lokalnej')},removeItem(){}};}
@@ -402,7 +432,9 @@ root.spReports132={offer,remember,capture,open:()=>button.click(),hasUnsavedHist
  excelPreview:(id,index,offset)=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');return excelPreview171(history,id,index,offset);},
  excelExportSection:(id,index)=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');download('Portal-Excel-sekcja','xlsx',excelSection171(history,id,index),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');},
  excelComparePreview:(ids,offset)=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');return excelComparePreview171(history,ids,offset);},
- excelExportComparison:ids=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');download('Portal-Excel-porownanie','xlsx',excelCompareWorkbook171(history,ids),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');}
+ excelExportComparison:ids=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');download('Portal-Excel-porownanie','xlsx',excelCompareWorkbook171(history,ids),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');},
+ excelTrends:ids=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');return excelTrends172(history,ids,root.spInsights136?.trends);},
+ excelExportTrend:(ids,seriesId)=>{if(!store135.canEdit())throw Error('Trwa wczytywanie historii.');download('Portal-Excel-trend','xlsx',excelTrendWorkbook172(history,ids,seriesId,root.spInsights136?.trends),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');}
 };
 bridge135?.addEventListener('message',e=>store135.receive(e.data));store135.start();
 })(typeof window==='undefined'?null:window);

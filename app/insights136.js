@@ -158,7 +158,16 @@ function trends(runs){
   const bench=(key,label,value,unit)=>add(key,label,unit,value,stamp,'measurement','Ta sama konfiguracja testu; identyczny sprzęt i warunki nie są potwierdzone.');
   if(d.workload==='integer-js-v1'&&counter(d.iterationsPerWorker))for(const g of arr(d.groups))if(counter(g.threads)&&g.threads>0&&finite(g.median)&&g.median>0)bench([d.workload,d.iterationsPerWorker,g.threads],'CPU — '+g.threads+' wątków',g.median,'mln iter/s');
   if(d.workload==='typed-array-copy-verify-v1'&&counter(d.totalBufferMiB)&&d.errors===0)for(const [k,n] of [['writeMiBs','zapis'],['copyMiBs','kopiowanie'],['verifyMiBs','kontrola']])if(finite(d[k])&&d[k]>0)bench([d.workload,d.totalBufferMiB,k],'RAM '+d.totalBufferMiB+' MiB — '+n,d[k],'MiB/s');
-  if(d.workload==='webgl2-procedural-v1'&&d.softwareRendering===false&&d.renderer&&counter(d.width)&&counter(d.height)&&finite(d.throughputFps)&&d.throughputFps>0)bench([d.workload,d.renderer,d.width,d.height],'GPU '+d.width+'×'+d.height+' — '+d.renderer,d.throughputFps,'kl./s');
+  // Completed individual scenes only. Do not mix different workload revisions or resolutions.
+  if(['systempulse-gpu-suite-v1','systempulse-gpu-scale-v1'].includes(d.schema)&&d.complete===true){
+   for(const r of arr(d.results))if(obj(r))inspect(r,null);return;
+  }
+  const gpuWorkloads=['webgl2-procedural-v1',...['city','desert','space','neon'].map(x=>'webgl2-raymarch-v1-'+x),...['highway','forest','canyon','factory','ocean','station'].map(x=>'webgl2-raymarch-v2-'+x),...['snow','oldtown','reactor','asteroids'].map(x=>'webgl2-raymarch-v3-'+x)];
+  if(gpuWorkloads.includes(d.workload)&&d.softwareRendering===false&&typeof d.renderer==='string'&&d.renderer.trim()&&counter(d.width)&&d.width>0&&counter(d.height)&&d.height>0&&finite(d.throughputFps)&&d.throughputFps>0){
+   const key=[d.workload,d.renderer,d.width,d.height],label='GPU '+(d.scene||'classic')+' '+d.width+'×'+d.height+' — '+d.renderer;
+   bench(key,label,d.throughputFps,'kl./s');
+   if(finite(d.p95Ms)&&d.p95Ms>0)bench([...key,'p95'],label+' — P95',d.p95Ms,'ms');
+  }
   if(d.workload==='sequential-file-write-through-read-verify-v1'&&d.verified===true&&d.drive&&counter(d.mib))for(const [k,n] of [['writeMiBs','zapis'],['readMiBs','odczyt (możliwy bufor)']])if(finite(d[k])&&d[k]>0)bench([d.workload,d.drive,d.mib,k],'Wolumin '+d.drive+' '+d.mib+' MiB — '+n,d[k],'MiB/s');
  }
  for(const r of runs)inspect(r.data,time(r.time));
