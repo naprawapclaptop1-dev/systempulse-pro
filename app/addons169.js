@@ -80,7 +80,8 @@ let prefs=preferences170(null),persistent=true;try{prefs=preferences170(root.loc
 function savePrefs(){try{root.localStorage.setItem(prefKey170,JSON.stringify(prefs));persistent=true;}catch{persistent=false;}}
 const refresh=make('button','Odśwież');refresh.type='button';const close=make('button','Zamknij');close.type='button';
 const catalogExcel=make('button','Eksport katalogu XLSX');catalogExcel.type='button';const fullReport=make('button','Raport dostępności');fullReport.type='button';
-filters.append(search,category,state,mode,refresh,catalogExcel,fullReport,close);
+const goExcel=make('button','Portal Excel');goExcel.type='button';
+filters.append(search,category,state,mode,refresh,goExcel,catalogExcel,fullReport,close);
 const status=make('p');status.setAttribute('role','status');const list=make('div');list.className='sp-addons-grid169';
 function buttons(){return [...bar.querySelectorAll('button[data-sp-tool-id]')];}
 function visibleCatalog(){return visibleCatalog170(filterCatalog(search.value,category.value,state.value,buttons()),mode.value,prefs);}
@@ -142,7 +143,7 @@ function downloadExcel(ids){try{root.spReports132.excelExportRuns(ids);renderExc
 all.onclick=()=>{const data=inventory();if(!data.ready)return;const ids=new Set([...selected,...activeRows(data).map(r=>r.id)]);if(ids.size>limit){renderExcel('Za dużo wyników — zawęź filtr lub wybierz część ręcznie.');return;}selected=ids;renderExcel();};
 none.onclick=()=>{selected.clear();renderExcel();};exDownload.onclick=()=>downloadExcel([...selected]);exClose.onclick=()=>ex.close();exRefresh.onclick=()=>renderExcel();previous.onclick=()=>{page=Math.max(0,page-1);renderExcel();};next.onclick=()=>{page++;renderExcel();};
 const refilter=()=>{page=0;renderExcel();};exSearch.addEventListener('input',refilter);from.onchange=to.onchange=refilter;
-excelOpen.onclick=()=>{renderExcel();if(!ex.open)ex.showModal();};ex.append(exHead,exNote,exFilters,exStatus,tableBox,pages);document.body.append(ex);
+excelOpen.onclick=()=>{renderExcel();if(!ex.open)ex.showModal();};goExcel.onclick=()=>{d.close();excelOpen.click();};ex.append(exHead,exNote,exFilters,exStatus,tableBox,pages);document.body.append(ex);
 // Independent preview dialog: keep the current selection on return.
 const detailDialog=make('dialog');detailDialog.className='sp-bench076 sp-addons169 sp-excel170';detailDialog.setAttribute('aria-label','Podgląd i porównanie Excel');
 const detailTitle=make('h2','Podgląd wyniku'),detailInfo=make('p'),detailStatus=make('p');detailStatus.setAttribute('role','status');
@@ -182,7 +183,7 @@ saveFull.onclick=()=>{if(detailState&&!saveFull.disabled)try{if(detailState.kind
 detailClose.onclick=()=>{detailDialog.close();renderExcel();};
 
 
-// Trends use the explicitly selected IDs, or the current filter when no IDs are selected.
+// Restored trend view from FIX172: selected results, or the current filter.
 const trendDialog=make('dialog');trendDialog.className='sp-bench076 sp-addons169 sp-excel170';trendDialog.setAttribute('aria-label','Trendy Excel');
 const trendTitle=make('h2','Trendy i wykresy — Portal Excel'),trendScope=make('p'),trendInfo=make('p'),trendStatus=make('p');trendStatus.setAttribute('role','status');
 const trendFilters=make('div');trendFilters.className='sp-addons-filters169';
@@ -226,4 +227,12 @@ trendButton.onclick=()=>{
 };
 trendSelect.onchange=()=>renderTrend172();trendClose.onclick=()=>trendDialog.close();
 trendSave.onclick=()=>{const r=series172();if(!r)return;try{root.spReports132.excelExportTrend(trendState.ids,r.id);renderTrend172('Przekazano XLSX do zapisania.');}catch(e){trendStatus.textContent='Błąd eksportu: '+e.message;}};
+// Native companion calls only this entry point. Do not cover an open test,
+ // report, permission dialog or another modal.
+ root.spPortal173={open:()=>{
+  if(d.open)return true;
+  if(document.querySelector('dialog[open]'))return false;
+  open.click();
+  return d.open;
+ }};
 })(typeof window==='undefined'?null:window);

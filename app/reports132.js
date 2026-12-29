@@ -108,7 +108,7 @@ function resolveExcelRuns170(items,ids){
  if(selected.some(r=>!r||!validRun(r)))throw Error('Wynik zniknął z historii. Odśwież listę.');
  return selected;
 }
-// Optional embedded native XY Excel chart; numeric date serial preserves real time spacing.
+// Restored FIX172: optional native editable XY chart in the portal's workbook.
 const chartNs172='http://schemas.openxmlformats.org/drawingml/2006/chart',drawingNs172='http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing',mainDrawing172='http://schemas.openxmlformats.org/drawingml/2006/main';
 function addTrendChart172(files,overrides,id,chart,rows){
  const draw=`xl/drawings/drawing${id}.xml`,chartPath=`xl/charts/chart${id}.xml`,shRel=`xl/worksheets/_rels/sheet${id}.xml.rels`;
@@ -198,7 +198,6 @@ function excelCompareWorkbook171(items,ids){
  const original=(r,name)=>({name,widths:[58,58,48,48,48],rows:[['Sekcja / parametr','Wartość / szczegóły'],['Test',r.name],['Data UTC',validDate(r.time)||'Data nieznana'],...sections(r.data).flatMap(sec=>[[sec.title],...sec.rows,[]])]});
  return excelWorkbook170([{name:'Podsumowanie',widths:[42,80],rows:[['Parametr','Wartość'],['Test',a.name],['Data A UTC',validDate(a.time)||'Data nieznana'],['Data B UTC',validDate(b.time)||'Data nieznana'],['Kolejność',note],['Wszystkie pozycje',summary.total],['Porównywalne liczbowe',summary.comparable],['Zmienione liczbowe',summary.changed],['Brak wyliczonej różnicy',summary.unavailable],['Interpretacja','B − A to różnica liczbowa, nie automatyczna poprawa lub pogorszenie. Sprawdź identyfikację i warunki testu.']]},{name:'Porównanie',filter:true,widths:[62,42,42,23,65],rows:rowsFor(data)},original(a,'Wynik A'),original(b,'Wynik B')]);
 }
-// Series are derived from selected saved reports using the existing diagnostic trend engine.
 function excelTrends172(items,ids,calc){
  const runs=resolveExcelRuns170(items,ids);
  if(typeof calc!=='function')throw Error('Moduł trendów niedostępny.');

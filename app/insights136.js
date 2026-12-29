@@ -158,7 +158,6 @@ function trends(runs){
   const bench=(key,label,value,unit)=>add(key,label,unit,value,stamp,'measurement','Ta sama konfiguracja testu; identyczny sprzęt i warunki nie są potwierdzone.');
   if(d.workload==='integer-js-v1'&&counter(d.iterationsPerWorker))for(const g of arr(d.groups))if(counter(g.threads)&&g.threads>0&&finite(g.median)&&g.median>0)bench([d.workload,d.iterationsPerWorker,g.threads],'CPU — '+g.threads+' wątków',g.median,'mln iter/s');
   if(d.workload==='typed-array-copy-verify-v1'&&counter(d.totalBufferMiB)&&d.errors===0)for(const [k,n] of [['writeMiBs','zapis'],['copyMiBs','kopiowanie'],['verifyMiBs','kontrola']])if(finite(d[k])&&d[k]>0)bench([d.workload,d.totalBufferMiB,k],'RAM '+d.totalBufferMiB+' MiB — '+n,d[k],'MiB/s');
-  // Completed individual scenes only. Do not mix different workload revisions or resolutions.
   if(['systempulse-gpu-suite-v1','systempulse-gpu-scale-v1'].includes(d.schema)&&d.complete===true){
    for(const r of arr(d.results))if(obj(r))inspect(r,null);return;
   }
