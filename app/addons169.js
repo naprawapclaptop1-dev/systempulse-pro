@@ -76,20 +76,40 @@ function option(parent,value,label){const o=make('option',label);o.value=value;p
 option(category,'all','Wszystkie kategorie');for(const g of [...new Set(catalog.map(x=>x.group))].sort())option(category,g,g);
 for(const [v,t] of [['all','Wszystkie stany'],['present','Przycisk dostępny'],['disabled','Niedostępny'],['missing','Brak lub duplikat']])option(state,v,t);
 const mode=make('select');mode.setAttribute('aria-label','Lista dodatków');for(const [v,t] of [['all','Wszystkie dodatki'],['favorite','Ulubione'],['recent','Ostatnio otwierane']])option(mode,v,t);
-let prefs=preferences170(null),persistent=true;try{prefs=preferences170(root.localStorage.getItem(prefKey170));}catch{persistent=false;}
-function savePrefs(){try{root.localStorage.setItem(prefKey170,JSON.stringify(prefs));persistent=true;}catch{persistent=false;}}
+const nativePrefs175=root.__SP_PORTAL_PREFS_175__,nativeBridge175=!!nativePrefs175&&typeof root.chrome.webview.postMessage==='function';
+let prefs=preferences170(null),persistent=true,legacyAvailable=false,saveId175=0,saveState175='';
+try{const raw=root.localStorage.getItem(prefKey170);prefs=preferences170(raw);legacyAvailable=!!raw;}catch{persistent=false;}
+if(nativeBridge175&&nativePrefs175.state==='loaded'){prefs=preferences170(nativePrefs175.value);saveState175='native';}
+else if(nativeBridge175&&nativePrefs175.state==='error'){saveState175='read-error';}
+function savePrefs(){
+ try{root.localStorage.setItem(prefKey170,JSON.stringify(prefs));persistent=true;}catch{persistent=false;}
+ if(nativeBridge175){
+  const id=++saveId175;saveState175='pending';
+  try{root.chrome.webview.postMessage('portal-prefs175:save:'+id+':'+JSON.stringify(prefs));}
+  catch{saveState175='error';}
+ }
+}
+function preferenceStatus175(){
+ if(saveState175==='native')return ' · Ustawienia zapisane na komputerze';
+ if(saveState175==='pending')return ' · Zapisywanie ustawień…';
+ if(saveState175==='error'||saveState175==='read-error')return persistent?' · Zapis/odczyt Windows niepotwierdzony; zapis lokalny przeglądarki':' · Ustawienia tylko w sesji';
+ return persistent?'':' · Zapis ustawień niedostępny; dane tylko w sesji.';
+}
 const refresh=make('button','Odśwież');refresh.type='button';const close=make('button','Zamknij');close.type='button';
 const catalogExcel=make('button','Eksport katalogu XLSX');catalogExcel.type='button';const fullReport=make('button','Raport dostępności');fullReport.type='button';
 const goExcel=make('button','Portal Excel');goExcel.type='button';
 const reset=make('button','Wyczyść filtry');reset.type='button';
-filters.append(search,category,state,mode,refresh,reset,goExcel,catalogExcel,fullReport,close);
+const favQuick=make('button','Moje ulubione'),recentQuick=make('button','Ostatnio używane');
+favQuick.type=recentQuick.type='button';
+filters.append(search,category,state,mode,refresh,reset,goExcel,catalogExcel,fullReport,close,favQuick,recentQuick);
 const status=make('p');status.setAttribute('role','status');const list=make('div');list.className='sp-addons-grid169';
 function buttons(){return [...bar.querySelectorAll('button[data-sp-tool-id]')];}
 function visibleCatalog(){return visibleCatalog170(filterCatalog(search.value,category.value,state.value,buttons()),mode.value,prefs);}
 function render(){
  const actual=buttons(),rows=visibleCatalog();list.replaceChildren();
  const count={present:0,disabled:0,missing:0};for(const item of catalog)count[moduleState(item.id,actual)]++;
- status.textContent=rows.length+' / '+catalog.length+' dodatków · Dostępne: '+count.present+' · Niedostępne: '+count.disabled+' · Brak/duplikat: '+count.missing+' · Ulubione: '+prefs.favorites.length+(persistent?'':' · Zapis ustawień niedostępny; dane tylko w sesji.');
+ status.textContent=rows.length+' / '+catalog.length+' dodatków · Dostępne: '+count.present+' · Niedostępne: '+count.disabled+' · Brak/duplikat: '+count.missing+' · Ulubione: '+prefs.favorites.length+preferenceStatus175();
+ favQuick.setAttribute('aria-pressed',String(mode.value==='favorite'));recentQuick.setAttribute('aria-pressed',String(mode.value==='recent'));
  catalogExcel.disabled=!rows.length||!root.spReports132?.excelExportCatalog;fullReport.disabled=!rows.length||!root.spReports132?.offer;
  for(const item of rows){
   const card=make('article');const title=make('h3',item.name),group=make('small',item.group),description=make('p',item.description),s=moduleState(item.id,actual);
@@ -105,7 +125,18 @@ catalogExcel.onclick=()=>{const rows=exportCatalog170(visibleCatalog(),buttons()
 fullReport.onclick=()=>{const rows=exportCatalog170(visibleCatalog(),buttons(),prefs);if(!rows.length)return;d.close();root.spReports132.offer('Portal-dodatkow',{schema:'systempulse-addon-catalog-v1',timestamp:new Date().toISOString(),scope:'Dostępność przycisku, nie sprawność sprzętu',results:rows},false);};
 search.addEventListener('input',render);category.onchange=state.onchange=mode.onchange=refresh.onclick=render;close.onclick=()=>d.close();
 reset.onclick=()=>{search.value='';category.value=state.value=mode.value='all';render();};
+function quick175(value){search.value='';category.value=state.value='all';mode.value=value;render();}
+favQuick.onclick=()=>quick175('favorite');recentQuick.onclick=()=>quick175('recent');
 open.onclick=()=>{render();if(!d.open)d.showModal();};d.append(head,note,filters,status,list);document.body.append(d);
+root.chrome.webview.addEventListener?.('message',e=>{
+ if(typeof e.data!=='string')return;
+ const ack=/^portal-prefs175:ack:(\d+):(ok|error)$/.exec(e.data);
+ if(!ack||Number(ack[1])!==saveId175)return;
+ saveState175=ack[2]==='ok'?'native':'error';
+ if(d.open)render();
+});
+// Migrate existing browser preferences only when there is no native file.
+if(nativeBridge175&&nativePrefs175.state==='missing'&&legacyAvailable)savePrefs();
 // Separate Excel portal reads saved result metadata only; no new tests or history writes.
 const excelOpen=make('button','Portal Excel');excelOpen.type='button';bar.append(excelOpen);
 const ex=make('dialog');ex.className='sp-bench076 sp-addons169 sp-excel170';ex.setAttribute('aria-label','Portal Excel');
@@ -239,7 +270,7 @@ trendSelect.onchange=()=>renderTrend172();trendClose.onclick=()=>trendDialog.clo
 trendSave.onclick=()=>{const r=series172();if(!r)return;try{root.spReports132.excelExportTrend(trendState.ids,r.id);renderTrend172('Przekazano XLSX do zapisania.');}catch(e){trendStatus.textContent='Błąd eksportu: '+e.message;}};
 // Native companion calls only this entry point. Do not cover an open test,
  // report, permission dialog or another modal.
- root.spPortal174={open:()=>{
+ root.spPortal175={open:()=>{
   if(d.open)return true;
   if(document.querySelector('dialog[open]'))return false;
   open.click();
