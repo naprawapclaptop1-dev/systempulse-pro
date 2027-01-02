@@ -141,7 +141,7 @@ body.sp-layout071 dialog.sp-display-stage096{position:fixed;inset:0;margin:0;pad
 .sp-gpu-bar164.slow{background:#ffad59}
 .sp-gpu-bar164.round{margin-left:5px}
 
-/* FIX176 – katalog dodatków dopasowany do rozmiaru okna */
+/* FIX177 – katalog dodatków dopasowany do rozmiaru okna */
 .sp-addons169{width:min(1100px,94vw);max-height:90vh;overflow:auto;box-sizing:border-box}
 .sp-addons-filters169{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sp-addons-filters169 input,.sp-addons-filters169 select{min-width:0;max-width:100%;padding:8px}
@@ -150,7 +150,7 @@ body.sp-layout071 dialog.sp-display-stage096{position:fixed;inset:0;margin:0;pad
 .sp-addons-grid169 article h3{margin:4px 0}.sp-addons-grid169 article p{margin:5px 0}.sp-addons-grid169 article button{margin-top:auto;max-width:100%}
 .sp-addons-state169[data-state=present]{color:#6ee7b7}.sp-addons-state169[data-state=missing],.sp-addons-state169[data-state=disabled]{color:#fbbf24}
 
-/* FIX176 – Excel: przewijana tabela, także przy małej rozdzielczości */
+/* FIX177 – Excel: przewijana tabela, także przy małej rozdzielczości */
 .sp-excel-table170{max-height:55vh;overflow:auto;max-width:100%;margin:12px 0}
 .sp-excel-table170 table{border-collapse:collapse;width:100%}
 .sp-excel-table170 th,.sp-excel-table170 td{padding:8px;border-bottom:1px solid #38516c;text-align:left;overflow-wrap:anywhere;vertical-align:top}
@@ -158,7 +158,7 @@ body.sp-layout071 dialog.sp-display-stage096{position:fixed;inset:0;margin:0;pad
 .sp-excel-table170 td:nth-child(2){min-width:120px}.sp-excel-table170 td:nth-child(3){min-width:120px}
 .sp-excel170 .sp-addons-filters169 label{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 
-/* FIX176: podgląd rozbudowanych wartości z zawijaniem, również przy wąskim oknie */
+/* FIX177: podgląd rozbudowanych wartości z zawijaniem, również przy wąskim oknie */
 .sp-excel-table170 td{white-space:pre-wrap;max-width:520px}
 .sp-excel-table170 td button{margin:2px;white-space:nowrap}
 .sp-excel170 select{max-width:100%;min-width:0}
